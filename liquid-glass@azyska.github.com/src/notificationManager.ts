@@ -67,7 +67,7 @@ export class NotificationManager {
   private _adaptiveConfig: typeof AdaptiveContrastConfig;
   private _adaptiveTimerId: number;
   private _adaptiveInFlight: boolean;
-  private _styledActors: Map<Clutter.Actor, string>;
+  private _styledActors: Map<Clutter.Actor, { style: string, destroyId: number }>;
 
   private _glassExpand: number;
   private _baseTint: number;
@@ -531,11 +531,11 @@ export class NotificationManager {
     // Clutter.Text targets have no St style.
     if (!(actor instanceof St.Widget)) return;
     if (!this._styledActors.has(actor)) {
-      this._styledActors.set(actor, actor.get_style() || '');
-      actor.connect('destroy', () => {
+      const destroyId = actor.connect('destroy', () => {
         adaptiveColorTweener.cancel(actor);
         this._styledActors.delete(actor);
       });
+      this._styledActors.set(actor, { style: actor.get_style() || '', destroyId });
     }
     if (actor._currentTargetColor === color) return;
     actor._currentTargetColor = color;
@@ -543,10 +543,11 @@ export class NotificationManager {
   }
 
   _clearAdaptiveStyles() {
-    for (const [actor, style] of this._styledActors.entries() as MapIterator<[CustomBannerActor, string]>) {
+    for (const [actor, entry] of this._styledActors.entries() as MapIterator<[CustomBannerActor, { style: string, destroyId: number }]>) {
       adaptiveColorTweener.cancel(actor);
       actor._currentTargetColor = undefined;
-      actor.set_style(style);
+      if (isActorValid(actor)) actor.disconnect(entry.destroyId);
+      actor.set_style(entry.style);
     }
     this._styledActors.clear();
   }
@@ -633,7 +634,7 @@ export class NotificationManager {
     skipAnimations = false, batchStart?: number) {
     // An existing tween is not cancelled: add() restarts from the color it
     // last applied.
-    const originalStyle = (this._styledActors.get(actor) || '').trim();
+    const originalStyle = (this._styledActors.get(actor)?.style || '').trim();
     const stylePrefix = originalStyle ? `${originalStyle.replace(/;$/, '')}; ` : '';
     let themeNode = actor.get_theme_node();
     let startColor = themeNode.get_foreground_color();

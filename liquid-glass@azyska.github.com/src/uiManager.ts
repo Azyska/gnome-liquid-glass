@@ -118,7 +118,11 @@ export class UIManager {
   private _contrastSampler: StageContrastSampler;
   private _adaptiveTimerId: number;
   private _adaptiveInFlight: boolean;
-  private _styledActors: Map<Clutter.Actor, string>;
+  // Each actor's own inline style, and the id of the handler that forgets it
+  // when the actor goes away. The handler is disconnected when the styles are
+  // cleared, so that a menu opened again does not pile up handlers on actors
+  // the shell keeps.
+  private _styledActors: Map<Clutter.Actor, { style: string, destroyId: number }>;
   private _hoverSignals: Map<Clutter.Actor, number> = new Map();
   private _pendingBackdropRoots: Set<Clutter.Actor> = new Set();
   private _backdropColored: Set<Clutter.Actor> = new Set();
@@ -1007,13 +1011,12 @@ export class UIManager {
     if (!(actor instanceof St.Widget)) return;
 
     if (!this._styledActors.has(actor)) {
-      this._styledActors.set(actor, actor.get_style() || '');
-
-      actor.connect('destroy', () => {
+      const destroyId = actor.connect('destroy', () => {
         adaptiveColorTweener.cancel(actor);
         this._styledActors.delete(actor);
         this._sampleColors.delete(actor);
       });
+      this._styledActors.set(actor, { style: actor.get_style() || '', destroyId });
     }
 
     let isInsensitive = false;
@@ -1029,11 +1032,12 @@ export class UIManager {
   }
 
   _clearAdaptiveStyles() {
-    for (const [actor, originalStyle] of this._styledActors.entries() as MapIterator<[CustomBannerActor, string]>) {
+    for (const [actor, entry] of this._styledActors.entries() as MapIterator<[CustomBannerActor, { style: string, destroyId: number }]>) {
       adaptiveColorTweener.cancel(actor);
       actor._currentTargetColor = undefined;
       actor._currentInsensitiveState = undefined;
-      actor.set_style(originalStyle || null);
+      if (isActorValid(actor)) actor.disconnect(entry.destroyId);
+      actor.set_style(entry.style || null);
     }
     this._styledActors.clear();
     this._backdropColored.clear();
@@ -1293,7 +1297,7 @@ export class UIManager {
     durationMs = 380, skipAnimations = false, batchStart?: number) {
     // An existing tween is not cancelled: add() restarts from the color it
     // last applied.
-    const originalStyle = (this._styledActors.get(actor) || '').trim();
+    const originalStyle = (this._styledActors.get(actor)?.style || '').trim();
     const stylePrefix = originalStyle ? `${originalStyle.replace(/;$/, '')}; ` : '';
     let themeNode = actor.get_theme_node();
     let startColor = themeNode.get_foreground_color();

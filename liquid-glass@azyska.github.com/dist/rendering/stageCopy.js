@@ -135,9 +135,13 @@ export class StageCopier {
 
     // Drops the copies of views the actor is no longer on.
     prune(views) {
-        for (const view of this._copies.keys()) {
-            if (!views.includes(view))
-                this._copies.delete(view);
+        for (const [view, copy] of this._copies) {
+            if (views.includes(view))
+                continue;
+            // Do not keep the last copy alive through `lastCopy` once its view is gone.
+            if (this.lastCopy === copy)
+                this.lastCopy = null;
+            this._copies.delete(view);
         }
     }
 

@@ -217,8 +217,15 @@ function _captureViaStage(rect: SampleRect): Promise<SampleImage | null> {
     return Promise.resolve(null);
   }
   const texture = (content as Clutter.TextureContent | null)?.get_texture();
-  if (!texture) return Promise.resolve(null);
-  return _drawAndRead(texture, 0, 0, 1, 1, texture.get_width(), texture.get_height());
+  if (!texture) {
+    (content as any).run_dispose?.();
+    return Promise.resolve(null);
+  }
+  // The content owns an offscreen texture of the rect. Release it once the
+  // read has finished instead of leaving every sample to the garbage
+  // collector: the adaptive sampler takes one several times a second.
+  return _drawAndRead(texture, 0, 0, 1, 1, texture.get_width(), texture.get_height())
+    .finally(() => (content as any).run_dispose?.());
 }
 
 function _imageOf(pixbuf: GdkPixbuf.Pixbuf | null): SampleImage | null {

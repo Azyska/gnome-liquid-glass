@@ -185,7 +185,11 @@ export class QuickSettingsManager {
   private _contrastSampler: StageContrastSampler;
   private _adaptiveTimerId: number;
   private _adaptiveInFlight: boolean;
-  private _styledActors: Map<Clutter.Actor, string>;
+  // Each actor's own inline style, and the id of the handler that forgets it
+  // when the actor goes away. The handler is disconnected when the styles are
+  // cleared, so that the menu opened again does not pile up handlers on the
+  // shell's long-lived actors.
+  private _styledActors: Map<Clutter.Actor, { style: string, destroyId: number }>;
   private _backdropColors = new Map<Clutter.Actor, string | null>();
   private _backdropSignals = new Map<Clutter.Actor, number[]>();
   private _sampleColors = new Map<Clutter.Actor, string>();
@@ -1081,12 +1085,11 @@ export class QuickSettingsManager {
     if (!(actor instanceof St.Widget)) return;
 
     if (!this._styledActors.has(actor)) {
-      this._styledActors.set(actor, actor.get_style() || '');
-
-      actor.connect('destroy', () => {
+      const destroyId = actor.connect('destroy', () => {
         adaptiveColorTweener.cancel(actor);
         this._styledActors.delete(actor);
       });
+      this._styledActors.set(actor, { style: actor.get_style() || '', destroyId });
     }
 
     let isInsensitive = false;
@@ -1103,11 +1106,12 @@ export class QuickSettingsManager {
 
   _clearAdaptiveStyles() {
     this._clearBackdropTracking();
-    for (const [actor, originalStyle] of this._styledActors.entries() as MapIterator<[CustomBannerActor, string]>) {
+    for (const [actor, entry] of this._styledActors.entries() as MapIterator<[CustomBannerActor, { style: string, destroyId: number }]>) {
       adaptiveColorTweener.cancel(actor);
       actor._currentTargetColor = undefined;
       actor._currentInsensitiveState = undefined;
-      actor.set_style(originalStyle || null);
+      if (isActorValid(actor)) actor.disconnect(entry.destroyId);
+      actor.set_style(entry.style || null);
     }
     this._styledActors.clear();
   }
@@ -1396,7 +1400,7 @@ export class QuickSettingsManager {
     for (let button of buttons) {
       if (!this._styledButtons.has(button)) {
         if (button instanceof St.Widget) {
-          let origStyle = this._styledActors.get(button) ?? button.get_style();
+          let origStyle = this._styledActors.get(button)?.style ?? button.get_style();
           this._styledButtons.set(button, origStyle || '');
         }
 

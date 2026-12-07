@@ -461,11 +461,11 @@ export class OsdManager {
         if (!(actor instanceof St.Widget))
             return;
         if (!this._styledActors.has(actor)) {
-            this._styledActors.set(actor, actor.get_style() || '');
-            actor.connect('destroy', () => {
+            const destroyId = actor.connect('destroy', () => {
                 adaptiveColorTweener.cancel(actor);
                 this._styledActors.delete(actor);
             });
+            this._styledActors.set(actor, { style: actor.get_style() || '', destroyId });
         }
         if (actor._currentTargetColor === color)
             return;
@@ -474,10 +474,12 @@ export class OsdManager {
     }
 
     _clearAdaptiveStyles() {
-        for (const [actor, style] of this._styledActors.entries()) {
+        for (const [actor, entry] of this._styledActors.entries()) {
             adaptiveColorTweener.cancel(actor);
             actor._currentTargetColor = undefined;
-            actor.set_style(style);
+            if (isActorValid(actor))
+                actor.disconnect(entry.destroyId);
+            actor.set_style(entry.style);
         }
         this._styledActors.clear();
     }
@@ -538,7 +540,7 @@ export class OsdManager {
     _animateActorColor(actor, targetHexColor, durationMs = 380, skipAnimations = false, batchStart) {
         // An existing tween is not cancelled: add() restarts from the color it
         // last applied.
-        const originalStyle = (this._styledActors.get(actor) || '').trim();
+        const originalStyle = (this._styledActors.get(actor)?.style || '').trim();
         const stylePrefix = originalStyle ? `${originalStyle.replace(/;$/, '')}; ` : '';
         let themeNode = actor.get_theme_node();
         let startColor = themeNode.get_foreground_color();

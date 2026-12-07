@@ -154,6 +154,10 @@ export class WorkerProcess {
         this._process?.force_exit();
         this._process = null;
         this._output = null;
+        // Requests still queued would otherwise keep their messages alive with the
+        // object, though nothing can answer them now.
+        this._lines = [];
+        this._writing = false;
         this._waiting.clear();
     }
 }
