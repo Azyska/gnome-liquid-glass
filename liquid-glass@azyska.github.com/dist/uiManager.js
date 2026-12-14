@@ -16,6 +16,7 @@ import { ensureGlassAllocated } from './actors/allocation.js';
 import { resolveMonitorGeometry, getAllocatedSize } from './actors/geometry.js';
 import { isActorValid } from './actors/lifecycle.js';
 import { startSyncLoop, stopStageLoop } from './animation/frameLoops.js';
+import { runtimeGate } from './runtimeGate.js';
 import { placeScreenGlass, resolveGlassOrigin, applyGlassScale, GLASS_SHADOW_MAX_RADIUS } from './actors/glassBounds.js';
 import { resolveCrossFade, adaptiveColorTweener, hexToColorArray, hexToRgb, rgbToHex } from './animation/colors.js';
 import { MENU_NO_ANIMATION, accentColors } from './shellVersion.js';
@@ -710,9 +711,11 @@ export class UIManager {
                 alive: () => !!this.glass && this.targetActor.mapped,
                 honourFreeze: true,
                 errorTag: 'UIManager',
+                suspended: () => runtimeGate.shouldSuspendSurface(this.menu?.actor, global.display.get_primary_monitor()),
                 step: () => {
                     // Checked before this frame's sync dirties anything.
                     ensureGlassAllocated(this.glass);
+                    this.glass?.applyRuntimeBlurPolicy?.();
                     this._syncGeometry();
                 },
             });
@@ -1127,6 +1130,8 @@ export class UIManager {
     _updateAdaptiveTextColors(skipAnimations = false) {
         if (!this._adaptiveConfig.enabled || this._adaptiveInFlight)
             return;
+        if (runtimeGate.isLocked)
+            return;
         let targets = this._collectAdaptiveTextTargets();
         // A menu still empty when it opens is measured all the same, through its
         // box, so the text it gets next can take the color straight away.
@@ -1362,18 +1367,23 @@ export class UIManager {
             this._morphTickId = 0;
             return false;
         }
+        // Button rect can move, but avoid work when actor invalid.
         m.button = this._buttonRect() ?? m.button;
         // The menu stays where it opens and stays visible until the morph ends.
-        for (const name of BOXPOINTER_EASED) {
-            const ease = this.targetActor.get_transition(name);
-            if (!ease)
-                continue;
-            if (m.opening)
-                ease.set_from(ease.get_interval().peek_final_value());
-            else
-                ease.set_to(ease.get_interval().peek_initial_value());
-            if (!m.opening && name === 'opacity')
-                ease.set_duration(BOXPOINTER_HOLD_MS);
+        // Apply once per mode to avoid per-frame transition churn.
+        if (m._heldOpening !== m.opening) {
+            for (const name of BOXPOINTER_EASED) {
+                const ease = this.targetActor.get_transition(name);
+                if (!ease)
+                    continue;
+                if (m.opening)
+                    ease.set_from(ease.get_interval().peek_final_value());
+                else
+                    ease.set_to(ease.get_interval().peek_initial_value());
+                if (!m.opening && name === 'opacity')
+                    ease.set_duration(BOXPOINTER_HOLD_MS);
+            }
+            m._heldOpening = m.opening;
         }
         const menu = this._menuBodyRect();
         if (!m.motion) {

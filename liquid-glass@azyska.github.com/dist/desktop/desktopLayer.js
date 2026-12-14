@@ -5,6 +5,7 @@ import Meta from 'gi://Meta';
 import St from 'gi://St';
 import { isActorValid } from '../actors/lifecycle.js';
 import { addBeforeRedraw, removeBeforeRedraw, startSyncLoop, stopStageLoop } from '../animation/frameLoops.js';
+import { runtimeGate } from '../runtimeGate.js';
 import { MENU_ANIMATION } from '../shellVersion.js';
 import { UIManager } from '../uiManager.js';
 import { EditFrame, itemRect } from './editFrame.js';
@@ -133,6 +134,7 @@ export class DesktopLayer {
             alive: () => !!this._container,
             honourFreeze: true,
             errorTag: 'DesktopLayer',
+            suspended: () => runtimeGate.shouldSuspendDesktop(),
             step: () => this._step(),
         });
         const menu = new PopupMenu.PopupMenu(Main.layoutManager.dummyCursor, 0, St.Side.TOP);

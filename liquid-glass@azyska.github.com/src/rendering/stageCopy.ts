@@ -9,6 +9,7 @@ import Mtk from 'gi://Mtk';
 
 import type { Logger } from '../logger.js';
 import { coglContext, newRootNode, offscreenFormat } from '../shellVersion.js';
+import { runtimeGate } from '../runtimeGate.js';
 
 // The copy of one stage view's pixels.
 export interface ViewCopy {
@@ -86,6 +87,9 @@ export class StageCopier {
    */
   take(actor: Clutter.Actor, root: Clutter.PaintNode, paintContext: Clutter.PaintContext,
     stageRect: number[]): { copy: ViewCopy | null, missed: boolean } {
+    if (runtimeGate.isLocked) {
+      return { copy: this.lastCopy, missed: false };
+    }
     const fb = paintContext.get_framebuffer();
     const view = StageCopier.liveView(actor, fb);
     if (!view) {

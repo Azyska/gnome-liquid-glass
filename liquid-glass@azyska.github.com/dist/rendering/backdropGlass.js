@@ -325,6 +325,8 @@ export const GlassActor = GObject.registerClass(class GlassActor extends Clutter
     setContrast(contrast) { this._renderer.setContrast(contrast); }
 
     setSaturation(saturation) { this._renderer.setSaturation(saturation); }
+
+    applyRuntimeBlurPolicy() { this._renderer.applyRuntimeBlurPolicy(); }
 });
 
 /**

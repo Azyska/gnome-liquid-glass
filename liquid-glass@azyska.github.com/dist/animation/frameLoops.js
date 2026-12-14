@@ -2,6 +2,7 @@ import GLib from 'gi://GLib';
 import Meta from 'gi://Meta';
 import { reportFrameLoopError } from '../diagnostics/logging.js';
 import { isFrameSyncFrozen, SAME_FRAME_WINDOW_US } from './frameSync.js';
+import { runtimeGate } from '../runtimeGate.js';
 
 export function addBeforeRedraw(callback) {
     return global.compositor.get_laters().add(Meta.LaterType.BEFORE_REDRAW, callback);
@@ -26,11 +27,13 @@ export function startLaterLoop(slot, loop) {
         slot.set(addBeforeRedraw(tick));
         if (loop.honourFreeze && isFrameSyncFrozen())
             return GLib.SOURCE_REMOVE;
-        try {
-            loop.step();
-        }
-        catch (e) {
-            reportFrameLoopError(loop.errorTag, e);
+        if (!(loop.suspended?.() || runtimeGate.isLocked)) {
+            try {
+                loop.step();
+            }
+            catch (e) {
+                reportFrameLoopError(loop.errorTag, e);
+            }
         }
         return GLib.SOURCE_REMOVE;
     };
@@ -81,6 +84,8 @@ export function startSyncLoop(signal, first, loop) {
             return;
         }
         if (loop.honourFreeze && isFrameSyncFrozen())
+            return;
+        if (loop.suspended?.() || runtimeGate.isLocked)
             return;
         const nowUs = GLib.get_monotonic_time();
         if (nowUs - lastUs < SAME_FRAME_WINDOW_US)

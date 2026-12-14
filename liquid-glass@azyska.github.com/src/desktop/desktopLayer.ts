@@ -8,6 +8,7 @@ import St from 'gi://St';
 
 import { isActorValid } from '../actors/lifecycle.js';
 import { addBeforeRedraw, removeBeforeRedraw, startSyncLoop, stopStageLoop } from '../animation/frameLoops.js';
+import { runtimeGate } from '../runtimeGate.js';
 import type { Logger } from '../logger.js';
 import { MENU_ANIMATION } from '../shellVersion.js';
 import { UIManager } from '../uiManager.js';
@@ -128,6 +129,7 @@ export class DesktopLayer {
       alive: () => !!this._container,
       honourFreeze: true,
       errorTag: 'DesktopLayer',
+      suspended: () => runtimeGate.shouldSuspendDesktop(),
       step: () => this._step(),
     });
 

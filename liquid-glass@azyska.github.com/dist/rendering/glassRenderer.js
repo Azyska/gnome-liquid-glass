@@ -188,6 +188,10 @@ export class GlassRenderer {
         this.blur.setBlurRadius(radius);
     }
 
+    applyRuntimeBlurPolicy() {
+        this.material.applyRuntimeBlurPolicy();
+    }
+
     setTintColor(r, g, b) {
         this.uniforms.set('tint_r', r);
         this.uniforms.set('tint_g', g);

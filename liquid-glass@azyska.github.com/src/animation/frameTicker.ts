@@ -2,6 +2,7 @@ import GLib from 'gi://GLib';
 import Meta from 'gi://Meta';
 import { reportFrameLoopError } from '../diagnostics/logging.js';
 import { SAME_FRAME_WINDOW_US } from './frameSync.js';
+import { runtimeGate } from '../runtimeGate.js';
 
 const MAX_INTERVAL_MS = 50;
 
@@ -17,12 +18,14 @@ const _tickers: Map<number, Ticker> = new Map();
 // to keep going; the returned id stays valid across the reschedules.
 export function addFrameTicker(cb: () => boolean, minIntervalMs: number = 0): number {
   const id = ++_nextId;
-  const ticker: Ticker = { laterId: 0, cb, minUs: Math.max(0, minIntervalMs || 0) * 1000, last: 0 };
+  const effectiveMinMs = Math.max(0, minIntervalMs || 0, runtimeGate.animationIntervalFloorMs);
+  const ticker: Ticker = { laterId: 0, cb, minUs: effectiveMinMs * 1000, last: 0 };
   _tickers.set(id, ticker);
   const schedule = () => {
     ticker.laterId = global.compositor.get_laters().add(Meta.LaterType.BEFORE_REDRAW, () => {
       ticker.laterId = 0;
       if (_tickers.get(id) !== ticker) return GLib.SOURCE_REMOVE;
+      if (runtimeGate.isLocked) { schedule(); return GLib.SOURCE_REMOVE; }
       let keep = true;
       const now = GLib.get_monotonic_time();
       // At most once per frame even when several stage views update in the

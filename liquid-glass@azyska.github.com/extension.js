@@ -20,6 +20,7 @@ import {adaptiveColorTweener} from './dist/animation/colors.js';
 import {installGlassDiagnostics, removeGlassDiagnostics} from './dist/diagnostics/glass.js';
 import {DumpShortcut} from './dist/diagnostics/dumpShortcut.js';
 import {setUtilsLogger} from './dist/diagnostics/logging.js';
+import {runtimeGate} from './dist/runtimeGate.js';
 
 const QUICK_SETTINGS_DELAY_MS = 1500;
 
@@ -30,6 +31,7 @@ export default class LiquidGlassExtension extends Extension {
     // Modules without settings of their own log through the same
     // `output-logs`-gated logger.
     setUtilsLogger(this._logger);
+    runtimeGate.setup();
     installGlassDiagnostics();
 
     const path = this.dir.get_path();
@@ -138,6 +140,7 @@ export default class LiquidGlassExtension extends Extension {
     this._windowListService = null;
 
     removeGlassDiagnostics();
+    runtimeGate.cleanup();
     setUtilsLogger(null);
     this._logger.cleanup();
     this._logger = null;

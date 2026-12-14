@@ -2,6 +2,7 @@ import GLib from 'gi://GLib';
 import Meta from 'gi://Meta';
 import { reportFrameLoopError } from '../diagnostics/logging.js';
 import { isFrameSyncFrozen, SAME_FRAME_WINDOW_US } from './frameSync.js';
+import { runtimeGate } from '../runtimeGate.js';
 
 export type IdSlot = { get(): number; set(id: number): void };
 
@@ -19,6 +20,7 @@ export type LaterLoop = {
   step: () => void;
   errorTag: string;
   honourFreeze?: boolean;
+  suspended?: () => boolean;
 };
 
 // A self-rescheduling BEFORE_REDRAW chain. The next tick is scheduled before
@@ -31,10 +33,12 @@ export function startLaterLoop(slot: IdSlot, loop: LaterLoop): boolean {
     if (!loop.alive()) return GLib.SOURCE_REMOVE;
     slot.set(addBeforeRedraw(tick));
     if (loop.honourFreeze && isFrameSyncFrozen()) return GLib.SOURCE_REMOVE;
-    try {
-      loop.step();
-    } catch (e) {
-      reportFrameLoopError(loop.errorTag, e);
+    if (!(loop.suspended?.() || runtimeGate.isLocked)) {
+      try {
+        loop.step();
+      } catch (e) {
+        reportFrameLoopError(loop.errorTag, e);
+      }
     }
     return GLib.SOURCE_REMOVE;
   };
@@ -83,6 +87,7 @@ export function startSyncLoop(signal: IdSlot, first: IdSlot, loop: LaterLoop): b
       return;
     }
     if (loop.honourFreeze && isFrameSyncFrozen()) return;
+    if (loop.suspended?.() || runtimeGate.isLocked) return;
     const nowUs = GLib.get_monotonic_time();
     if (nowUs - lastUs < SAME_FRAME_WINDOW_US) return;
     lastUs = nowUs;

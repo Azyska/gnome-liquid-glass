@@ -17,6 +17,7 @@ import { ensureGlassAllocated } from './actors/allocation.js';
 import { isActorValid } from './actors/lifecycle.js';
 import { resolveMonitorGeometry, getAllocatedSize, getTransformedRect } from './actors/geometry.js';
 import { startSyncLoop, stopStageLoop } from './animation/frameLoops.js';
+import { runtimeGate } from './runtimeGate.js';
 import { placeScreenGlass, resolveGlassOrigin, applyGlassScale, GLASS_SHADOW_MAX_RADIUS } from './actors/glassBounds.js';
 import { setPositionIfChanged, setScaleIfChanged } from './actors/writes.js';
 import { resolveCrossFade, adaptiveColorTweener, hexToColorArray, hexToRgb } from './animation/colors.js';
@@ -483,10 +484,13 @@ export class QuickSettingsManager {
                 this._stableBaseW = undefined;
                 this._stableBaseH = undefined;
                 startFrameSync();
-                // The first colors of an open are applied without a tween.
-                this._startAdaptiveColorSampling(true);
+                // Tunda sampling warna sampai animasi buka selesai agar frame awal tetap ringan.
+                this._awaitingOpenColors = true;
                 this._startButtonAlphaSampling();
                 this._startAnimation(1);
+                if (!this._enableAnimation || !St.Settings.get().enable_animations) {
+                    this._startAdaptiveColorSampling(true);
+                }
                 return;
             }
             this._applyClassStyles();
@@ -636,9 +640,11 @@ export class QuickSettingsManager {
             alive: () => !!this.glass && this.targetActor.mapped,
             honourFreeze,
             errorTag,
+            suspended: () => runtimeGate.shouldSuspendSurface(this.menu?.actor, global.display.get_primary_monitor()),
             step: () => {
                 // Checked before this frame's sync dirties anything.
                 ensureGlassAllocated(this.glass);
+                this.glass?.applyRuntimeBlurPolicy?.();
                 sync();
             },
         });
@@ -902,6 +908,20 @@ export class QuickSettingsManager {
         });
     }
 
+    // Menjadwalkan sampling warna adaptif pertama setelah animasi buka selesai.
+    _scheduleOpenColorSample(delayMs) {
+        if (!this._awaitingOpenColors || this._openSampleId !== 0)
+            return;
+        const delay = Math.max(0, Math.round(delayMs));
+        this._openSampleId = GLib.timeout_add(GLib.PRIORITY_DEFAULT, delay, () => {
+            this._openSampleId = 0;
+            if (!this._awaitingOpenColors || !this.menu?.isOpen)
+                return GLib.SOURCE_REMOVE;
+            this._startAdaptiveColorSampling(true);
+            return GLib.SOURCE_REMOVE;
+        });
+    }
+
     _applyPanelBounds(glass, bgX, bgY, bgW, bgH, monitorX, monitorY, screenW, screenH) {
         if (this._lastBoundsSpace === 'panel' && this._lastBgW === bgW && this._lastBgH === bgH &&
             this._lastBgX === bgX && this._lastBgY === bgY &&
@@ -1110,11 +1130,13 @@ export class QuickSettingsManager {
         }
         if (this._adaptiveTimerId !== 0)
             return;
-        this._adaptiveTimerId = GLib.timeout_add(GLib.PRIORITY_DEFAULT, this._adaptiveConfig.sampleIntervalMs, () => {
+        this._adaptiveTimerId = GLib.timeout_add(GLib.PRIORITY_DEFAULT, Math.max(this._adaptiveConfig.sampleIntervalMs, 200) * runtimeGate.adaptiveSamplingMultiplier, () => {
             if (!this.menu?.isOpen) {
                 this._adaptiveTimerId = 0;
                 return GLib.SOURCE_REMOVE;
             }
+            if (runtimeGate.isLocked || runtimeGate.shouldSuspendSurface(this.menu?.actor, global.display.get_primary_monitor()))
+                return GLib.SOURCE_CONTINUE;
             const opening = this._tickId !== 0;
             if (!opening || this._awaitingOpenColors)
                 this._updateAdaptiveTextColors(this._awaitingOpenColors);
@@ -1136,6 +1158,8 @@ export class QuickSettingsManager {
 
     _updateAdaptiveTextColors(skipAnimations = false) {
         if (!this._adaptiveConfig.enabled || this._adaptiveInFlight)
+            return;
+        if (runtimeGate.isLocked)
             return;
         const targets = this._collectAdaptiveTextTargets();
         if (targets.length === 0)
@@ -1385,6 +1409,10 @@ export class QuickSettingsManager {
                 if (frame.stopped)
                     this._tickId = 0;
                 applyMenuFrame(frame, this.animActor, this.glass, this.menu.actor, () => this._syncGeometry());
+                if (frame.stopped) {
+                    if (!frame.closing && this._awaitingOpenColors)
+                        this._scheduleOpenColorSample(0);
+                }
                 return frame.stopped ? GLib.SOURCE_REMOVE : GLib.SOURCE_CONTINUE;
             }, normalizeAnimationIntervalMs(this._animationInterval));
         }
@@ -1402,12 +1430,20 @@ export class QuickSettingsManager {
         if (!this._cachedSubmenus) {
             this._cachedSubmenus = [];
             _collectSubmenus(this.menu.actor, this._cachedSubmenus);
+            // Tidak ada submenu sama sekali: jangan pasang after-update loop.
+            if (this._cachedSubmenus.length === 0)
+                return;
             // The frame loop reads the layout before it is updated, and the last
             // change (the shell moving its submenus, a submenu taking its final
             // height) may come with no frame after it; so every frame checks again
             // once its layout is done.
             this._submenuAfterUpdateId = global.stage.connect('after-update', () => this._adjustSubmenuPositions());
         }
+        if (this._cachedSubmenus.length === 0)
+            return;
+        // Hitung ulang hanya saat ada submenu yang benar-benar terbuka/terlihat.
+        if (!this._cachedSubmenus.some(s => s.mapped && s.visible))
+            return;
         const root = this.targetActor;
         const parent = _layoutOrigin(this.animActor, root);
         let [parentW, parentH] = getAllocatedSize(this.animActor);
@@ -1563,16 +1599,20 @@ export class QuickSettingsManager {
         }
         m.button = this._buttonRect() ?? m.button;
         // The menu stays where it opens and stays visible until the morph ends.
-        for (const name of BOXPOINTER_EASED) {
-            const ease = this.targetActor.get_transition(name);
-            if (!ease)
-                continue;
-            if (m.opening)
-                ease.set_from(ease.get_interval().peek_final_value());
-            else
-                ease.set_to(ease.get_interval().peek_initial_value());
-            if (!m.opening && name === 'opacity')
-                ease.set_duration(BOXPOINTER_HOLD_MS);
+        // Apply once per mode to avoid per-frame transition churn.
+        if (m._heldOpening !== m.opening) {
+            for (const name of BOXPOINTER_EASED) {
+                const ease = this.targetActor.get_transition(name);
+                if (!ease)
+                    continue;
+                if (m.opening)
+                    ease.set_from(ease.get_interval().peek_final_value());
+                else
+                    ease.set_to(ease.get_interval().peek_initial_value());
+                if (!m.opening && name === 'opacity')
+                    ease.set_duration(BOXPOINTER_HOLD_MS);
+            }
+            m._heldOpening = m.opening;
         }
         const menu = this._menuBodyRect();
         if (!m.motion) {
@@ -1601,7 +1641,10 @@ export class QuickSettingsManager {
             return true;
         this._morphTickId = 0;
         const closed = !m.opening;
+        const wasOpening = m.opening;
         this._endMorph();
+        if (wasOpening && this._awaitingOpenColors)
+            this._scheduleOpenColorSample(0);
         if (closed) {
             this.glass.hide();
             this.glass.opacity = 0;

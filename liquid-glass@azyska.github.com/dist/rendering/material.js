@@ -1,3 +1,5 @@
+import { runtimeGate } from '../runtimeGate.js';
+
 export class MaterialSettings {
     _settings;
     _uniforms;
@@ -5,6 +7,7 @@ export class MaterialSettings {
     _setDiagnostics;
     _repaintIfDirty;
     _settingsIds = [];
+    _applyDownscale = null;
 
     constructor(_settings, _uniforms, _blur, _setDiagnostics, _repaintIfDirty) {
         this._settings = _settings;
@@ -98,6 +101,11 @@ export class MaterialSettings {
         this._settingsIds = [];
     }
 
+    // Re-apply runtime blur downscale (e.g. when power profile changes) without touching GSettings.
+    applyRuntimeBlurPolicy() {
+        this._applyDownscale?.();
+    }
+
     _bindSettings() {
         const mappings = [
             { key: 'glass-max-z', uniform: 'max_z' },
@@ -146,12 +154,16 @@ export class MaterialSettings {
         // 2 = half resolution, 4 = quarter. Read before blur-method, since the
         // Gaussian kernel is expressed in texels of that level.
         const applyDownscale = () => {
-            const factor = settings.get_int('glass-blur-downscale') >= 4 ? 4 : 2;
+            const settingFactor = settings.get_int('glass-blur-downscale') >= 4 ? 4 : 2;
+            const override = runtimeGate.blurDownscaleOverride;
+            const factor = Math.max(settingFactor, override ?? settingFactor);
             this._blur.setDownscale(factor);
         };
         applyDownscale();
         const downscaleId = settings.connect('changed::glass-blur-downscale', applyDownscale);
         this._settingsIds.push(downscaleId);
+        // Re-apply when power profile may have changed (polled lightly by callers via setBlurRadius path not needed).
+        this._applyDownscale = applyDownscale;
         // 0 = Gaussian, 1 = Dual Kawase.
         const applyBlurMethod = () => {
             const raw = settings.get_int('blur-method');

@@ -7,6 +7,7 @@ import Clutter from 'gi://Clutter';
 import Cogl from 'gi://Cogl';
 import Mtk from 'gi://Mtk';
 import { coglContext, newRootNode, offscreenFormat } from '../shellVersion.js';
+import { runtimeGate } from '../runtimeGate.js';
 
 // An offscreen texture to render or blit into. A blit needs both sides fixed
 // point or both floating point, so `format` follows the source when that is
@@ -73,6 +74,9 @@ export class StageCopier {
      * draw with yet; the caller should get the rect redrawn in a later frame.
      */
     take(actor, root, paintContext, stageRect) {
+        if (runtimeGate.isLocked) {
+            return { copy: this.lastCopy, missed: false };
+        }
         const fb = paintContext.get_framebuffer();
         const view = StageCopier.liveView(actor, fb);
         if (!view) {

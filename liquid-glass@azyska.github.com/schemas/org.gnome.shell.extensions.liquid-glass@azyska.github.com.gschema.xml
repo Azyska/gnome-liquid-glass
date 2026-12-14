@@ -58,7 +58,7 @@
       <summary>Enable glass effect for Menus</summary>
     </key>
     <key name="menu-glass-expand" type="i">
-      <default>12</default>
+      <default>3</default>
       <summary>Glass expand pixels</summary>
     </key>
     <key name="enable-menu-animation" type="b">
@@ -427,12 +427,12 @@
       <summary>Tint color (Hex)</summary>
     </key>
     <key name="quick-settings-tint-strength" type="d">
-      <default>0.36</default>
+      <default>0.50</default>
       <summary>Custom color strength</summary>
       <description>How strongly quick-settings-tint-color is applied. Independent of quick-settings-toggle-tint-strength.</description>
     </key>
     <key name="quick-settings-blur-radius" type="i">
-      <default>5</default>
+      <default>8</default>
       <summary>Blur radius</summary>
     </key>
     <key name="quick-settings-corner-radius" type="d">

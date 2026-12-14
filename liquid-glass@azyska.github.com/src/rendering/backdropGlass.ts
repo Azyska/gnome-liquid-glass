@@ -329,6 +329,7 @@ export const GlassActor = GObject.registerClass(
     setBrightness(brightness: number): void { this._renderer.setBrightness(brightness); }
     setContrast(contrast: number): void { this._renderer.setContrast(contrast); }
     setSaturation(saturation: number): void { this._renderer.setSaturation(saturation); }
+    applyRuntimeBlurPolicy(): void { this._renderer.applyRuntimeBlurPolicy(); }
   }
 );
 

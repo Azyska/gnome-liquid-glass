@@ -1,9 +1,11 @@
 import type Gio from 'gi://Gio';
 import type { UniformState } from './uniforms.js';
 import type { BlurRenderer } from './blur.js';
+import { runtimeGate } from '../runtimeGate.js';
 
 export class MaterialSettings {
   private _settingsIds: number[] = [];
+  private _applyDownscale: (() => void) | null = null;
 
   constructor(
     private _settings: Gio.Settings | undefined, private _uniforms: UniformState,
@@ -98,6 +100,11 @@ export class MaterialSettings {
     this._settingsIds = [];
   }
 
+  // Re-apply runtime blur downscale (e.g. when power profile changes) without touching GSettings.
+  applyRuntimeBlurPolicy(): void {
+    this._applyDownscale?.();
+  }
+
   private _bindSettings(): void {
     const mappings: { key: string; uniform: string }[] = [
       { key: 'glass-max-z', uniform: 'max_z' },
@@ -149,12 +156,16 @@ export class MaterialSettings {
     // 2 = half resolution, 4 = quarter. Read before blur-method, since the
     // Gaussian kernel is expressed in texels of that level.
     const applyDownscale = () => {
-      const factor = settings.get_int('glass-blur-downscale') >= 4 ? 4 : 2;
+      const settingFactor = settings.get_int('glass-blur-downscale') >= 4 ? 4 : 2;
+      const override = runtimeGate.blurDownscaleOverride;
+      const factor = Math.max(settingFactor, override ?? settingFactor);
       this._blur.setDownscale(factor);
     };
     applyDownscale();
     const downscaleId = settings.connect('changed::glass-blur-downscale', applyDownscale);
     this._settingsIds.push(downscaleId);
+    // Re-apply when power profile may have changed (polled lightly by callers via setBlurRadius path not needed).
+    this._applyDownscale = applyDownscale;
 
     // 0 = Gaussian, 1 = Dual Kawase.
     const applyBlurMethod = () => {
