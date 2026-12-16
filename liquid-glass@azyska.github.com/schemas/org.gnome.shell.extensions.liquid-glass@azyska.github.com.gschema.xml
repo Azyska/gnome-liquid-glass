@@ -22,11 +22,11 @@
       <summary>Bottom margin</summary>
     </key>
     <key name="dock-tint-color" type="s">
-      <default>"#ffffff"</default>
+      <default>"#6e6e6e"</default>
       <summary>Tint color (Hex)</summary>
     </key>
     <key name="dock-tint-strength" type="d">
-      <default>0.12</default>
+      <default>0.25</default>
       <summary>Tint strength</summary>
     </key>
     <key name="dock-blur-radius" type="i">
@@ -118,15 +118,15 @@
       <summary>Sample interval (ms)</summary>
     </key>
     <key name="menu-tint-color" type="s">
-      <default>"#ffffff"</default>
+      <default>"#6e6e6e"</default>
       <summary>Tint color (Hex)</summary>
     </key>
     <key name="menu-tint-strength" type="d">
-      <default>0.20</default>
+      <default>0.25</default>
       <summary>Tint strength</summary>
     </key>
     <key name="menu-blur-radius" type="i">
-      <default>8</default>
+      <default>4</default>
       <summary>Blur radius</summary>
     </key>
     <key name="enable-keyboard-menu-glass" type="b">
@@ -170,7 +170,7 @@
       <description>Written by the shell at runtime so the preferences window can offer a toggle only for menus that actually exist.</description>
     </key>
     <key name="enable-panel-menu-animation" type="b">
-      <default>false</default>
+      <default>true</default>
       <summary>Enable panel menu animation</summary>
     </key>
     <key name="panel-menu-grow-from-button" type="b">
@@ -202,15 +202,15 @@
       <description>Minimum time between open/close animation updates. The animation is driven by the frame clock, so anything up to one frame (16) means every frame; 33 and 50 cap it at 30 and 20 fps.</description>
     </key>
     <key name="panel-menu-tint-color" type="s">
-      <default>"#ffffff"</default>
+      <default>"#6e6e6e"</default>
       <summary>Tint color (Hex)</summary>
     </key>
     <key name="panel-menu-tint-strength" type="d">
-      <default>0.50</default>
+      <default>0.25</default>
       <summary>Tint strength</summary>
     </key>
     <key name="panel-menu-blur-radius" type="i">
-      <default>8</default>
+      <default>4</default>
       <summary>Blur radius</summary>
     </key>
     <key name="panel-menu-brightness" type="d">
@@ -226,7 +226,7 @@
       <summary>Saturation</summary>
     </key>
     <key name="panel-menu-corner-radius" type="d">
-      <default>16.0</default>
+      <default>30.0</default>
       <summary>Corner radius</summary>
     </key>
     <key name="panel-menu-glass-expand" type="i">
@@ -285,7 +285,7 @@
       <description>Scales the whole panel menu, including its glass, like zooming a window. 1.0 is the size GNOME renders.</description>
     </key>
     <key name="menu-corner-radius" type="d">
-      <default>60.0</default>
+      <default>30.0</default>
       <summary>Corner radius</summary>
     </key>
     <key name="menu-brightness" type="d">
@@ -330,15 +330,15 @@
       <summary>Hide safety margin</summary>
     </key>
     <key name="notification-tint-color" type="s">
-      <default>"#ffffff"</default>
+      <default>"#6e6e6e"</default>
       <summary>Tint color (Hex)</summary>
     </key>
     <key name="notification-tint-strength" type="d">
-      <default>0.36</default>
+      <default>0.25</default>
       <summary>Tint strength</summary>
     </key>
     <key name="notification-blur-radius" type="i">
-      <default>10</default>
+      <default>4</default>
       <summary>Blur radius</summary>
     </key>
     <key name="notification-corner-radius" type="d">
@@ -374,7 +374,7 @@
       <summary>Enable glass effect for Quick Settings</summary>
     </key>
     <key name="enable-quick-settings-animation" type="b">
-      <default>false</default>
+      <default>true</default>
       <summary>Enable quick settings animation</summary>
     </key>
     <key name="quick-settings-grow-from-button" type="b">
@@ -423,20 +423,20 @@
       <summary>Sample interval (ms)</summary>
     </key>
     <key name="quick-settings-tint-color" type="s">
-      <default>"#ffffff"</default>
+      <default>"#6e6e6e"</default>
       <summary>Tint color (Hex)</summary>
     </key>
     <key name="quick-settings-tint-strength" type="d">
-      <default>0.50</default>
+      <default>0.25</default>
       <summary>Custom color strength</summary>
       <description>How strongly quick-settings-tint-color is applied. Independent of quick-settings-toggle-tint-strength.</description>
     </key>
     <key name="quick-settings-blur-radius" type="i">
-      <default>8</default>
+      <default>4</default>
       <summary>Blur radius</summary>
     </key>
     <key name="quick-settings-corner-radius" type="d">
-      <default>42.0</default>
+      <default>30.0</default>
       <summary>Corner radius</summary>
     </key>
     <key name="quick-settings-glass-expand" type="i">
@@ -477,7 +477,7 @@
       <description>How strongly each toggle's own original color is applied, independently of quick-settings-tint-strength. 0 applies none of it, 1 applies it fully. Only used when quick-settings-apply-to is Toggles.</description>
     </key>
     <key name="quick-settings-toggle-corner-radius" type="d">
-      <default>18.0</default>
+      <default>30.0</default>
       <summary>Toggle corner radius</summary>
       <description>Corner radius applied to each individual toggle's glass shape. Only used when quick-settings-apply-to is Toggles.</description>
     </key>
@@ -500,15 +500,15 @@
       <summary>Sample interval (ms)</summary>
     </key>
     <key name="osd-tint-color" type="s">
-      <default>"#ffffff"</default>
+      <default>"#6e6e6e"</default>
       <summary>Tint color (Hex)</summary>
     </key>
     <key name="osd-tint-strength" type="d">
-      <default>0.12</default>
+      <default>0.25</default>
       <summary>Tint strength</summary>
     </key>
     <key name="osd-blur-radius" type="i">
-      <default>5</default>
+      <default>4</default>
       <summary>Blur radius</summary>
     </key>
     <key name="osd-corner-radius" type="d">
@@ -540,7 +540,7 @@
     </key>
 
     <key name="enable-application-glass" type="b">
-      <default>false</default>
+      <default>true</default>
       <summary>Enable glass effect for application windows</summary>
       <description>Apply the liquid glass effect to whitelisted application windows.</description>
     </key>
@@ -570,15 +570,15 @@
       <description>Whether the glass effect should be applied to the window when it is maximized.</description>
     </key>
     <key name="application-tint-color" type="s">
-      <default>"#ffffff"</default>
+      <default>"#6e6e6e"</default>
       <summary>Tint color (Hex)</summary>
     </key>
     <key name="application-tint-strength" type="d">
-      <default>0.20</default>
+      <default>0.25</default>
       <summary>Tint strength</summary>
     </key>
     <key name="application-blur-radius" type="i">
-      <default>12</default>
+      <default>4</default>
       <summary>Blur radius</summary>
     </key>
     <key name="application-corner-radius" type="d">
@@ -614,19 +614,19 @@
       <description>Apply the liquid glass effect to the menu that opens when you right-click the desktop. Independent of the application window glass.</description>
     </key>
     <key name="desktop-menu-tint-color" type="s">
-      <default>"#ffffff"</default>
+      <default>"#6e6e6e"</default>
       <summary>Tint color (Hex)</summary>
     </key>
     <key name="desktop-menu-tint-strength" type="d">
-      <default>0.20</default>
+      <default>0.25</default>
       <summary>Tint strength</summary>
     </key>
     <key name="desktop-menu-blur-radius" type="i">
-      <default>8</default>
+      <default>4</default>
       <summary>Blur radius</summary>
     </key>
     <key name="desktop-menu-corner-radius" type="d">
-      <default>12.0</default>
+      <default>30.0</default>
       <summary>Corner radius</summary>
     </key>
     <key name="desktop-menu-content-opacity" type="d">
@@ -657,7 +657,7 @@
     </key>
 
     <key name="blur-method" type="i">
-      <default>0</default>
+      <default>1</default>
       <summary>Blur method</summary>
       <description>0 = Gaussian Blur (Recommended), 1 = Dual Kawase (Performance)</description>
     </key>
@@ -669,7 +669,7 @@
     </key>
 
     <key name="glass-displacement-scale" type="d">
-      <default>10.5</default>
+      <default>40.0</default>
       <summary>Displacement scale</summary>
       <description>Controls the strength of the light refraction distortion.</description>
     </key>
@@ -731,7 +731,7 @@
     </key>
 
     <key name="glass-rim-intensity" type="d">
-      <default>0.5</default>
+      <default>0.0</default>
       <summary>Rim light intensity</summary>
       <description>The overall brightness of the rim lighting.</description>
     </key>
@@ -780,7 +780,7 @@
 
     <key name="glass-ao-intensity" type="d">
       <range min="0.0" max="1.0"/>
-      <default>0.65</default>
+      <default>0.43</default>
       <summary>Inner edge AO darkening intensity</summary>
     </key>
     <key name="glass-ao-radius" type="d">
@@ -807,19 +807,19 @@
       <description>"off" keeps the top bar as the theme draws it, "pill" puts one glass pill across it, "islands" puts a pill behind each of its three groups of buttons.</description>
     </key>
     <key name="top-bar-tint-color" type="s">
-      <default>"#ffffff"</default>
+      <default>"#6e6e6e"</default>
       <summary>Tint color (Hex)</summary>
     </key>
     <key name="top-bar-tint-strength" type="d">
-      <default>0.12</default>
+      <default>0.25</default>
       <summary>Tint strength</summary>
     </key>
     <key name="top-bar-blur-radius" type="i">
-      <default>5</default>
+      <default>4</default>
       <summary>Blur radius</summary>
     </key>
     <key name="top-bar-corner-radius" type="d">
-      <default>99.0</default>
+      <default>30.0</default>
       <summary>Corner radius</summary>
       <description>Anything from half the bar's height up makes round ends.</description>
     </key>
@@ -937,19 +937,19 @@
       <description>"auto", "celsius" or "fahrenheit".</description>
     </key>
     <key name="desktop-widget-tint-color" type="s">
-      <default>"#ffffff"</default>
+      <default>"#6e6e6e"</default>
       <summary>Tint color (Hex)</summary>
     </key>
     <key name="desktop-widget-tint-strength" type="d">
-      <default>0.12</default>
+      <default>0.25</default>
       <summary>Tint strength</summary>
     </key>
     <key name="desktop-widget-blur-radius" type="i">
-      <default>8</default>
+      <default>4</default>
       <summary>Blur radius</summary>
     </key>
     <key name="desktop-widget-corner-radius" type="d">
-      <default>28.0</default>
+      <default>30.0</default>
       <summary>Corner radius</summary>
     </key>
     <key name="desktop-widget-brightness" type="d">
@@ -978,7 +978,7 @@
       <description>"light" or "dark" decides when both are equally readable; "auto" favours neither.</description>
     </key>
     <key name="enable-glass-clock" type="b">
-      <default>true</default>
+      <default>false</default>
       <summary>Show a clock with glass digits on the desktop</summary>
     </key>
     <key name="glass-clock-position" type="s">
@@ -1142,19 +1142,19 @@
       <summary>Shortcut that opens the launcher</summary>
     </key>
     <key name="launcher-tint-color" type="s">
-      <default>"#ffffff"</default>
+      <default>"#6e6e6e"</default>
       <summary>Tint color (Hex)</summary>
     </key>
     <key name="launcher-tint-strength" type="d">
-      <default>0.5</default>
+      <default>0.25</default>
       <summary>Tint strength</summary>
     </key>
     <key name="launcher-blur-radius" type="i">
-      <default>12</default>
+      <default>4</default>
       <summary>Blur radius</summary>
     </key>
     <key name="launcher-corner-radius" type="d">
-      <default>28.0</default>
+      <default>30.0</default>
       <summary>Corner radius</summary>
     </key>
     <key name="launcher-width" type="i">

@@ -9,6 +9,8 @@ import { BUNDLED_FAMILIES } from '../dist/desktop/bundledFonts.js';
 import { PreferenceControls, Branch, ToggleBranch, uniformPatch, dumpSettings, parseSettings } from './controls.js';
 import { IconStyleRules, WindowRules } from './apps.js';
 
+import { PRESETS, ABOUT } from './presets.js';
+
 // The surfaces whose glass the simple view sets as one. The clock keeps its own look.
 const SURFACES = ['dock', 'menu', 'panel-menu', 'notification', 'quick-settings', 'osd', 'application', 'desktop-menu',
   'top-bar', 'desktop-widget', 'launcher'];
@@ -699,6 +701,66 @@ function addAdaptiveColor(group, controls, surface) {
   controls.watch([key], () => { branch.enabled = controls.settings.get_boolean(key); });
 }
 
+function addPresets(page, controls) {
+  const group = controls.group(page, 'Preset Cepat',
+    'Pilih gaya siap pakai. Preset akan menerapkan setelan yang sesuai dan bisa diganti kapan saja.');
+  for (const preset of PRESETS) {
+    const row = new Adw.ActionRow({ title: preset.title, subtitle: preset.subtitle, activatable: true });
+    const apply = new Gtk.Button({ label: 'Terapkan', valign: Gtk.Align.CENTER });
+    apply.add_css_class('suggested-action');
+    apply.connect('clicked', () => controls.write(preset.patch));
+    row.add_suffix(apply);
+    row.activatable_widget = apply;
+    group.add(row);
+  }
+  return group;
+}
+
+function addAbout(page) {
+  const group = new Adw.PreferencesGroup({ title: 'Tentang' });
+  page.add(group);
+
+  const nameRow = new Adw.ActionRow({
+    title: ABOUT.name,
+    subtitle: ABOUT.description,
+  });
+  group.add(nameRow);
+
+  const authorRow = new Adw.ActionRow({
+    title: 'Pembuat asli',
+    subtitle: `${ABOUT.originalAuthor} (proyek asli Liquid Glass)`,
+  });
+  const authorLink = new Gtk.LinkButton({
+    label: 'Buka repo asli',
+    uri: ABOUT.originalRepo,
+    valign: Gtk.Align.CENTER,
+  });
+  authorRow.add_suffix(authorLink);
+  authorRow.activatable_widget = authorLink;
+  group.add(authorRow);
+
+  const forkRow = new Adw.ActionRow({
+    title: 'Azyska Edition',
+    subtitle: 'Fork dan penyesuaian bawaan oleh Azyska.',
+  });
+  const forkLink = new Gtk.LinkButton({
+    label: 'Buka repo',
+    uri: ABOUT.forkRepo,
+    valign: Gtk.Align.CENTER,
+  });
+  forkRow.add_suffix(forkLink);
+  forkRow.activatable_widget = forkLink;
+  group.add(forkRow);
+
+  const licenseRow = new Adw.ActionRow({
+    title: 'Lisensi',
+    subtitle: ABOUT.license,
+  });
+  group.add(licenseRow);
+
+  return group;
+}
+
 function addSurface(page, controls, surface, title) {
   const group = controls.group(page, title);
   if (surface === 'top-bar') controls.choice(group, 'Style', TOP_BAR, 'The bar itself; menus have their own entries', false);
@@ -791,7 +853,7 @@ function moveToEnd(page, groups) {
 
 // Function called by prefs.js, main builder of simple view
 export function buildPreferences(window, settings) {
-  window.set_default_size(720, 720);
+  window.set_default_size(760, 760);
   window.search_enabled = true;
   const controls = new PreferenceControls(settings, window);
   const page = (title, icon_name) => {
@@ -800,60 +862,66 @@ export function buildPreferences(window, settings) {
     return result;
   };
 
-  const appearance = page('Appearance', 'preferences-desktop-appearance-symbolic');
-  const effects = page('Effects', 'preferences-other-symbolic');
+  const appearance = page('Umum', 'preferences-desktop-appearance-symbolic');
+  const effects = page('Efek', 'preferences-other-symbolic');
   const desktop = page('Desktop', 'user-desktop-symbolic');
   const advanced = page('Rendering', 'applications-engineering-symbolic');
   addBlurMyShellWarning(appearance, controls);
-  const view = controls.group(appearance, 'Settings');
-  controls.choice(view, 'Settings view', [
-    { title: 'Simple', patch: { 'preferences-advanced': false } },
-    { title: 'Advanced', patch: { 'preferences-advanced': true } },
-  ], '', false);
+
+  addPresets(appearance, controls);
+
+  const view = controls.group(appearance, 'Mode Pengaturan');
+  controls.choice(view, 'Tampilan pengaturan', [
+    { title: 'Sederhana', patch: { 'preferences-advanced': false } },
+    { title: 'Lanjutan', patch: { 'preferences-advanced': true } },
+  ], 'Sederhana untuk setelan cepat, Lanjutan untuk kontrol per-surface.', false);
   addBackup(appearance, controls, window);
-  const glass = controls.group(appearance, 'Glass', 'One look for all effects. Existing differences stay until you change a control.');
+
+  const glass = controls.group(appearance, 'Material Kaca', 'Satu tampilan untuk semua efek. Perbedaan yang sudah ada tetap dipertahankan sampai kamu mengubah kontrol.');
   controls.number(glass, 'Blur', sharedKeys('blur-radius'), 0, 30, 1, '', { slider: true });
-  controls.number(glass, 'Corners', [...sharedKeys('corner-radius'), 'quick-settings-toggle-corner-radius'], 0, 200, 1, '', { slider: true });
-  controls.color(glass, 'Tint', sharedKeys('tint-color'));
-  controls.number(glass, 'Tint strength', sharedKeys('tint-strength'), 0, 1, 0.05, '', { slider: true });
+  controls.number(glass, 'Sudut (corner)', [...sharedKeys('corner-radius'), 'quick-settings-toggle-corner-radius'], 0, 200, 1, '', { slider: true });
+  controls.color(glass, 'Warna tint', sharedKeys('tint-color'));
+  controls.number(glass, 'Kekuatan tint', sharedKeys('tint-strength'), 0, 1, 0.05, '', { slider: true });
   const outlineKeys = sharedKeys('outline-enabled');
-  controls.choice(glass, 'Outline', booleanChoices(outlineKeys), 'A line along the visible edge of the glass, for seeing it better');
+  controls.choice(glass, 'Outline', booleanChoices(outlineKeys), 'Garis di tepi kaca agar batasnya lebih jelas.');
   const outline = new Branch(null, { fold: false });
-  outline.add(controls.number(glass, 'Outline width', sharedKeys('outline-width'), 0.5, 10, 0.5, '', { slider: true }));
-  outline.add(controls.color(glass, 'Outline color', sharedKeys('outline-color')));
+  outline.add(controls.number(glass, 'Ketebalan outline', sharedKeys('outline-width'), 0.5, 10, 0.5, '', { slider: true }));
+  outline.add(controls.color(glass, 'Warna outline', sharedKeys('outline-color')));
   controls.watch(outlineKeys, () => { outline.enabled = outlineKeys.some(key => settings.get_boolean(key)); });
 
-  const behavior = controls.group(appearance, 'Behavior');
-  controls.choice(behavior, 'Animations', MOTION);
-  controls.choice(behavior, 'Menus grow from their button', booleanChoices(GROW_KEYS),
-    'Calendar and other top bar menus, while animations are on');
-  controls.choice(behavior, 'Adaptive color', booleanChoices(TEXT_KEYS),
-    'Text and icons turn light or dark to stay readable on the glass');
-  controls.choice(behavior, 'Match menu heights', booleanChoices([
+  const behavior = controls.group(appearance, 'Perilaku');
+  controls.choice(behavior, 'Animasi', MOTION);
+  controls.choice(behavior, 'Menu tumbuh dari tombol', booleanChoices(GROW_KEYS),
+    'Berlaku untuk menu kalender dan menu panel atas saat animasi aktif.');
+  controls.choice(behavior, 'Warna adaptif', booleanChoices(TEXT_KEYS),
+    'Teks dan ikon menyesuaikan terang/gelap agar tetap terbaca di atas kaca.');
+  controls.choice(behavior, 'Samakan tinggi menu', booleanChoices([
     'menu-match-quick-settings-height', 'panel-menu-match-quick-settings-height',
   ]));
 
-  const surfaces = controls.group(effects, 'Show glass on');
-  controls.choice(surfaces, 'Top bar', TOP_BAR, 'The bar itself; menus are below', false);
+  const surfaces = controls.group(effects, 'Tampilkan kaca pada');
+  controls.choice(surfaces, 'Top bar', TOP_BAR, 'Bar utama; menu punya pengaturan sendiri.', false);
   controls.toggle(surfaces, 'Dock', 'enable-dock-glass');
-  controls.choice(surfaces, 'Menus', booleanChoices(MENU_KEYS), 'Calendar, quick settings, other top bar menus and desktop');
-  controls.choice(surfaces, 'Apply quick settings glass to', QUICK_SETTINGS_GLASS, QUICK_SETTINGS_GLASS_HINT, false);
-  controls.choice(surfaces, 'Popups', booleanChoices(POPUP_KEYS), 'Notifications and volume / brightness indicators');
+  controls.choice(surfaces, 'Menu', booleanChoices(MENU_KEYS), 'Kalender, quick settings, menu panel atas lain, dan menu desktop.');
+  controls.choice(surfaces, 'Terapkan kaca Quick Settings ke', QUICK_SETTINGS_GLASS, QUICK_SETTINGS_GLASS_HINT, false);
+  controls.choice(surfaces, 'Popup', booleanChoices(POPUP_KEYS), 'Notifikasi dan indikator volume/kecerahan.');
 
   const rendering = controls.group(advanced, 'Rendering');
-  controls.choice(rendering, 'Quality', QUALITY);
-  controls.number(rendering, 'Refraction', ['glass-displacement-scale'], 0, 200, 1, '', { slider: true });
-  controls.number(rendering, 'Edge light', ['glass-rim-intensity'], 0, 5, 0.1, '', { slider: true });
-  controls.choice(rendering, 'Shadows', [
-    { title: 'Off', patch: { 'shadow-intensity': 0 } },
-    { title: 'Soft', patch: { 'shadow-radius': 50, 'shadow-intensity': 0.07 } },
-    { title: 'Strong', patch: { 'shadow-radius': 50, 'shadow-intensity': 0.5 } },
+  controls.choice(rendering, 'Kualitas', QUALITY);
+  controls.number(rendering, 'Refraksi', ['glass-displacement-scale'], 0, 200, 1, '', { slider: true });
+  controls.number(rendering, 'Cahaya tepi', ['glass-rim-intensity'], 0, 5, 0.1, '', { slider: true });
+  controls.choice(rendering, 'Bayangan', [
+    { title: 'Mati', patch: { 'shadow-intensity': 0 } },
+    { title: 'Lembut', patch: { 'shadow-radius': 50, 'shadow-intensity': 0.07 } },
+    { title: 'Kuat', patch: { 'shadow-radius': 50, 'shadow-intensity': 0.5 } },
   ]);
-  controls.number(rendering, 'Edge shading', ['glass-ao-intensity'], 0, 1, 0.05, '', { slider: true });
+  controls.number(rendering, 'Shading tepi', ['glass-ao-intensity'], 0, 1, 0.05, '', { slider: true });
 
   addClock(desktop, controls);
   addWidgets(desktop, controls);
   addLauncher(desktop, controls);
+
+  addAbout(appearance);
 
   const effectsTail = collectGroups(effects, () => {
     new IconStyleRules(settings, controls).add(effects);
@@ -861,13 +929,13 @@ export function buildPreferences(window, settings) {
   });
 
   const renderingTail = collectGroups(advanced, () => {
-    const diagnostics = controls.group(advanced, 'Troubleshooting');
+    const diagnostics = controls.group(advanced, 'Pemecahan masalah');
     controls.toggle(diagnostics, 'Logging', 'output-logs');
-    controls.toggle(diagnostics, 'Render diagnostics', 'glass-debug-diagnostics', 'Adds rendering overhead; leave off for normal use.');
-    const dump = controls.toggle(diagnostics, 'Dump shortcut', 'enable-dump-shortcut',
-      'A global shortcut that records the glass state for bug reports');
+    controls.toggle(diagnostics, 'Diagnostik render', 'glass-debug-diagnostics', 'Menambah beban render; biarkan mati untuk penggunaan normal.');
+    const dump = controls.toggle(diagnostics, 'Pintasan dump', 'enable-dump-shortcut',
+      'Pintasan global untuk merekam status kaca saat laporan bug.');
     const dumpBranch = new Branch(dump, { fold: false });
-    dumpBranch.add(controls.shortcut(diagnostics, 'Shortcut', 'dump-loop-keybinding'));
+    dumpBranch.add(controls.shortcut(diagnostics, 'Pintasan', 'dump-loop-keybinding'));
     controls.watch(['enable-dump-shortcut'], () => { dumpBranch.enabled = settings.get_boolean('enable-dump-shortcut'); });
   });
   let showAdvanced;
