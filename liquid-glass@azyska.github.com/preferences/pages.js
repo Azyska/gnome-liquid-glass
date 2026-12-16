@@ -8,6 +8,7 @@ import Soup from 'gi://Soup?version=3.0';
 import { BUNDLED_FAMILIES } from '../dist/desktop/bundledFonts.js';
 import { PreferenceControls, Branch, ToggleBranch, uniformPatch, dumpSettings, parseSettings } from './controls.js';
 import { IconStyleRules, WindowRules } from './apps.js';
+import { addDockPreferences } from './dock.js';
 
 import { PRESETS, ABOUT } from './presets.js';
 
@@ -905,6 +906,8 @@ export function buildPreferences(window, settings) {
   controls.choice(surfaces, 'Menu', booleanChoices(MENU_KEYS), 'Kalender, quick settings, menu panel atas lain, dan menu desktop.');
   controls.choice(surfaces, 'Terapkan kaca Quick Settings ke', QUICK_SETTINGS_GLASS, QUICK_SETTINGS_GLASS_HINT, false);
   controls.choice(surfaces, 'Popup', booleanChoices(POPUP_KEYS), 'Notifikasi dan indikator volume/kecerahan.');
+
+  addDockPreferences(effects, controls);
 
   const rendering = controls.group(advanced, 'Rendering');
   controls.choice(rendering, 'Kualitas', QUALITY);

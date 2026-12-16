@@ -9,6 +9,7 @@ import { setClipIfChanged } from './actors/writes.js';
 import { isActorValid } from './actors/lifecycle.js';
 import { hexToColorArray } from './animation/colors.js';
 import { clipDockBounds, dockEdges, balanceDockBounds, insetDockBounds, visibleDockSize } from './actors/dockGeometry.js';
+import { DockMagnifier } from './dockMagnifier.js';
 // Room around the glass rect for the shader's edge effects.
 const SHADER_PADDING = 20;
 
@@ -49,6 +50,7 @@ export class DashManager {
     // _syncGlassGeometryLive().
     _liveRef = null;
     _logger;
+    _magnifier = null;
 
     constructor(extensionPath, targetActor, settings, logger) {
         this.extensionPath = extensionPath;
@@ -235,6 +237,8 @@ export class DashManager {
         // while nothing changes. Errors are reported rate-limited instead of
         // logged every frame; SAME_FRAME_WINDOW_US keeps two stage views from
         // stepping it twice in one frame.
+        this._magnifier = new DockMagnifier(this.targetActor, this._settings);
+        this._magnifier.setup();
         let frameTick = () => {
             if (!this._isEffectActive || !this.glass || !this.targetActor.mapped)
                 return;
@@ -371,7 +375,7 @@ export class DashManager {
         const marginValue = this._marginValue || 0;
         if (!monitor || !(marginValue > 0))
             return bounds;
-        const { absX, absY, baseW, baseH } = bounds;
+        const { absX, absY } = bounds;
         // No margin correction while the dock moves.
         let isMoving = false;
         if (this._lastAbsX !== undefined && this._lastAbsY !== undefined) {
@@ -385,15 +389,22 @@ export class DashManager {
         this._lastAbsY = absY;
         let [tW, tH] = this.targetActor.get_size();
         if (this._stableDeltaW === undefined || this._lastTW !== tW) {
-            this._stableDeltaW = baseW - tW;
+            this._stableDeltaW = bounds.baseW - tW;
             this._lastTW = tW;
         }
         if (this._stableDeltaH === undefined || this._lastTH !== tH) {
-            this._stableDeltaH = baseH - tH;
+            this._stableDeltaH = bounds.baseH - tH;
             this._lastTH = tH;
         }
-        let stableBaseW = tW + this._stableDeltaW;
-        let stableBaseH = tH + this._stableDeltaH;
+        // When magnification changes dock size, refresh stable deltas so margin correction
+        // uses the current dock footprint instead of a stale pre-magnification size.
+        const magnifyActive = this._settings.get_boolean('dock-magnify-enabled') && this.targetActor.hover;
+        if (magnifyActive) {
+            this._stableDeltaW = bounds.baseW - tW;
+            this._stableDeltaH = bounds.baseH - tH;
+        }
+        let stableBaseW = tW + (this._stableDeltaW ?? 0);
+        let stableBaseH = tH + (this._stableDeltaH ?? 0);
         return isMoving ? bounds : insetDockBounds(bounds, monitor, edges, marginValue, stableBaseW, stableBaseH);
     }
 
@@ -497,6 +508,8 @@ export class DashManager {
         this._isEffectActive = false;
         this._currentMarginStyle = undefined;
         this._stopFrameSync();
+        this._magnifier?.cleanup();
+        this._magnifier = null;
         // The dock may already have been destroyed by Dash to Dock.
         const dockAlive = isActorValid(this.targetActor);
         for (const id of this._signals) {

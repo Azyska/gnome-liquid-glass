@@ -21,6 +21,24 @@
       <default>8</default>
       <summary>Bottom margin</summary>
     </key>
+
+    <key name="dock-magnify-enabled" type="b">
+      <default>true</default>
+      <summary>Enable dock icon magnification wave</summary>
+      <description>When enabled, dock icons smoothly magnify in a wave while the pointer moves over the dock.</description>
+    </key>
+    <key name="dock-magnify-scale" type="d">
+      <range min="1.0" max="2.5"/>
+      <default>1.45</default>
+      <summary>Maximum dock magnification scale</summary>
+      <description>Scale of the icon directly under the pointer when dock magnification is enabled.</description>
+    </key>
+    <key name="dock-magnify-radius" type="i">
+      <range min="40" max="320"/>
+      <default>120</default>
+      <summary>Dock magnification wave radius</summary>
+      <description>How far the magnification wave spreads to neighboring dock icons, in pixels.</description>
+    </key>
     <key name="dock-tint-color" type="s">
       <default>"#6e6e6e"</default>
       <summary>Tint color (Hex)</summary>
