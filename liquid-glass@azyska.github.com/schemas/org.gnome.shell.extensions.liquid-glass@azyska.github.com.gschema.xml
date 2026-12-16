@@ -39,6 +39,42 @@
       <summary>Dock magnification wave radius</summary>
       <description>How far the magnification wave spreads to neighboring dock icons, in pixels.</description>
     </key>
+
+    <key name="dock-mode" type="s">
+      <choices>
+        <choice value="standalone"/>
+        <choice value="dash-to-dock"/>
+      </choices>
+      <default>"standalone"</default>
+      <summary>Dock mode</summary>
+      <description>Use Liquid Glass's standalone dock, or attach glass to Dash to Dock when it is available.</description>
+    </key>
+    <key name="dock-position" type="s">
+      <choices>
+        <choice value="bottom"/>
+        <choice value="left"/>
+        <choice value="right"/>
+      </choices>
+      <default>"bottom"</default>
+      <summary>Standalone dock position</summary>
+      <description>Screen edge used by the standalone dock.</description>
+    </key>
+    <key name="dock-icon-size" type="i">
+      <range min="24" max="96"/>
+      <default>48</default>
+      <summary>Standalone dock icon size</summary>
+      <description>Icon size used by the standalone dock, in pixels.</description>
+    </key>
+    <key name="dock-autohide-mode" type="s">
+      <choices>
+        <choice value="always-visible"/>
+        <choice value="autohide"/>
+        <choice value="intellihide"/>
+      </choices>
+      <default>"always-visible"</default>
+      <summary>Standalone dock auto-hide mode</summary>
+      <description>Controls when the standalone dock hides itself.</description>
+    </key>
     <key name="dock-tint-color" type="s">
       <default>"#6e6e6e"</default>
       <summary>Tint color (Hex)</summary>

@@ -5,6 +5,7 @@ import St from 'gi://St';
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 
 import { DashManager } from './dockManager.js';
+import { StandaloneDock } from './standaloneDock.js';
 import type { IconStyler } from './iconStyle/iconStyler.js';
 import type { Logger } from './logger.js';
 
@@ -19,9 +20,9 @@ interface DockEntry {
 }
 
 /**
- * Finds Dash to Dock's docks and gives each its glass. Dash to Dock may create its dock after we are enabled, and
- * recreates it when monitors change, when it is enabled again and for some of its settings, so it is looked for
- * after a delay and again whenever one may have appeared.
+ * Manages dock glass in two modes:
+ * - standalone: creates Liquid Glass's own dock (GNOME Dash based) and applies glass/magnifier.
+ * - dash-to-dock: finds Dash to Dock containers and applies glass/magnifier to them.
  */
 export class DockWatcher {
   private _docks: DockEntry[] = [];
@@ -29,14 +30,65 @@ export class DockWatcher {
   private _rescanId = 0;
   private _monitorsChangedId = 0;
   private _childAddedId = 0;
+  private _modeSignalId = 0;
+  private _standalone: StandaloneDock | null = null;
 
   constructor(private _path: string, private _settings: Gio.Settings, private _logger: Logger, private _icons: IconStyler) {}
 
   setup(): void {
-    this._monitorsChangedId = Main.layoutManager.connect('monitors-changed', () => this._scheduleRescan());
-    this._childAddedId = Main.layoutManager.uiGroup.connect('child-added', (_group: Clutter.Actor, child: Clutter.Actor) => {
-      if (child.get_name() === 'dashtodockContainer') this._scheduleRescan();
+    this._modeSignalId = this._settings.connect('changed::dock-mode', () => this._applyMode());
+    this._monitorsChangedId = Main.layoutManager.connect('monitors-changed', () => {
+      if (this._mode() === 'dash-to-dock') this._scheduleRescan();
     });
+    this._childAddedId = Main.layoutManager.uiGroup.connect('child-added', (_group: Clutter.Actor, child: Clutter.Actor) => {
+      if (this._mode() === 'dash-to-dock' && child.get_name() === 'dashtodockContainer') this._scheduleRescan();
+    });
+    this._applyMode();
+  }
+
+  cleanup(): void {
+    if (this._modeSignalId) {
+      try { this._settings.disconnect(this._modeSignalId); } catch (_e) {}
+      this._modeSignalId = 0;
+    }
+    Main.layoutManager.disconnect(this._monitorsChangedId);
+    Main.layoutManager.uiGroup.disconnect(this._childAddedId);
+    this._stopDashToDockWatching();
+    this._stopStandalone();
+  }
+
+  private _mode(): 'standalone' | 'dash-to-dock' {
+    try {
+      return this._settings.get_string('dock-mode') === 'dash-to-dock' ? 'dash-to-dock' : 'standalone';
+    } catch (_e) {
+      return 'standalone';
+    }
+  }
+
+  private _applyMode(): void {
+    this._stopDashToDockWatching();
+    this._stopStandalone();
+    if (this._mode() === 'standalone') {
+      this._startStandalone();
+    } else {
+      this._startDashToDockWatching();
+    }
+  }
+
+  private _startStandalone(): void {
+    if (this._standalone) return;
+    this._standalone = new StandaloneDock(this._path, this._settings, this._logger, this._icons);
+    this._standalone.setup();
+    this._logger.log('[Liquid Glass] Standalone dock enabled');
+  }
+
+  private _stopStandalone(): void {
+    if (!this._standalone) return;
+    this._standalone.cleanup();
+    this._standalone = null;
+  }
+
+  private _startDashToDockWatching(): void {
     this._searchId = GLib.timeout_add(GLib.PRIORITY_DEFAULT, SEARCH_DELAY_MS, () => {
       this._searchId = 0;
       this._find();
@@ -45,9 +97,7 @@ export class DockWatcher {
     });
   }
 
-  cleanup(): void {
-    Main.layoutManager.disconnect(this._monitorsChangedId);
-    Main.layoutManager.uiGroup.disconnect(this._childAddedId);
+  private _stopDashToDockWatching(): void {
     if (this._searchId) GLib.Source.remove(this._searchId);
     this._searchId = 0;
     if (this._rescanId) GLib.Source.remove(this._rescanId);
@@ -92,7 +142,9 @@ export class DockWatcher {
 
   private _release(entry: DockEntry): void {
     this._docks = this._docks.filter(e => e !== entry);
-    if (entry.destroyId) entry.container.disconnect(entry.destroyId);
+    if (entry.destroyId) {
+      try { entry.container.disconnect(entry.destroyId); } catch (_e) {}
+    }
     entry.destroyId = 0;
     entry.manager.cleanup();
     this._icons.unwatchDock(entry.container);
@@ -100,9 +152,11 @@ export class DockWatcher {
 
   // Keeps looking until RESCAN_IDLE_TICKS scans in a row find nothing new.
   private _scheduleRescan(): void {
+    if (this._mode() !== 'dash-to-dock') return;
     if (this._rescanId) GLib.Source.remove(this._rescanId);
     let idleTicks = 0;
     this._rescanId = GLib.timeout_add(GLib.PRIORITY_DEFAULT, RESCAN_INTERVAL_MS, () => {
+      if (this._mode() !== 'dash-to-dock') { this._rescanId = 0; return GLib.SOURCE_REMOVE; }
       idleTicks = this._find() ? 0 : idleTicks + 1;
       if (idleTicks < RESCAN_IDLE_TICKS) return GLib.SOURCE_CONTINUE;
       this._rescanId = 0;

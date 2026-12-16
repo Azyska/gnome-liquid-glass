@@ -159,6 +159,46 @@
     color: rgba(0, 0, 0, 0.87) !important;
 }
 
+/* Top bar: keep blur visible under interactive button states (no opaque theme fill, no transparent hole). */
+.liquid-glass-topbar .panel-button,
+.liquid-glass-topbar .panel-button:hover,
+.liquid-glass-topbar .panel-button:active,
+.liquid-glass-topbar .panel-button:overview,
+.liquid-glass-topbar .panel-button:focus,
+.liquid-glass-topbar .panel-button:checked,
+.liquid-glass-topbar .panel-button.clock-display,
+.liquid-glass-topbar .panel-button.clock-display:hover,
+.liquid-glass-topbar .panel-button.clock-display:active,
+.liquid-glass-topbar .panel-button.clock-display:focus,
+.liquid-glass-topbar .panel-button.clock-display:checked {
+    background-color: transparent !important;
+    background-image: none !important;
+    box-shadow: none !important;
+    border-color: transparent !important;
+    transition: none !important;
+    text-shadow: none;
+}
+
+.liquid-glass-topbar .panel-button:hover {
+    background-color: rgba(255, 255, 255, 0.10) !important;
+    border-radius: 12px !important;
+}
+
+.liquid-glass-topbar .panel-button:active,
+.liquid-glass-topbar .panel-button:overview,
+.liquid-glass-topbar .panel-button:focus,
+.liquid-glass-topbar .panel-button:checked {
+    background-color: rgba(255, 255, 255, 0.16) !important;
+    border-radius: 12px !important;
+}
+
+/* When panel menus are open, avoid theme dimming/opaque fills from making blur blink. */
+#panel.liquid-glass-topbar .panel-button .clock,
+#panel.liquid-glass-topbar .panel-button {
+    -natural-hpadding: 12px;
+    -minimum-hpadding: 6px;
+}
+
 /* Desktop widgets. The card's glass is drawn behind it; the colours here are
    the starting point that automatic text contrast adjusts. */
 .liquid-glass-desktop-card {

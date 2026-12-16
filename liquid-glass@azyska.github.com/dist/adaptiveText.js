@@ -1,3 +1,4 @@
+import Clutter from 'gi://Clutter';
 import GLib from 'gi://GLib';
 import St from 'gi://St';
 import { StageContrastSampler, AdaptiveContrastConfig } from './contrastSampler.js';
@@ -178,9 +179,11 @@ export class AdaptiveTextColor {
 function collectText(actor, out) {
     if (!actor.visible)
         return;
-    if (actor instanceof St.Label || actor instanceof St.Icon) {
+    if (actor instanceof St.Label || actor instanceof St.Icon || actor instanceof St.Button || actor instanceof Clutter.Text) {
         out.push(actor);
-        return;
+        // Still traverse button children for icon+label composites.
+        if (!(actor instanceof St.Button))
+            return;
     }
     for (const child of actor.get_children())
         collectText(child, out);

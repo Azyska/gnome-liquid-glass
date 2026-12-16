@@ -37,11 +37,32 @@ function readValue(settings, key) {
   }
 }
 
-export function addDockPreferences(page, controls) {
+export function addDockPreferences(page, controls, window) {
+  const prefsWindow = window ?? page?.get_root?.();
+
   const dockGroup = controls.group(page, 'Dock',
-    'Pengaturan kaca Dock Liquid Glass dan integrasi Dash to Dock.');
+    'Pengaturan kaca Dock Liquid Glass. Dock bisa berjalan mandiri (standalone) atau menempel ke Dash to Dock.');
 
   controls.toggle(dockGroup, 'Aktifkan kaca Dock', 'enable-dock-glass');
+
+  controls.choice(dockGroup, 'Mode Dock', [
+    { title: 'Standalone (Liquid Glass)', patch: { 'dock-mode': 'standalone' } },
+    { title: 'Dash to Dock', patch: { 'dock-mode': 'dash-to-dock' } },
+  ], 'Standalone tidak butuh ekstensi Dash to Dock.', false);
+
+  controls.choice(dockGroup, 'Posisi (standalone)', [
+    { title: 'Bawah', patch: { 'dock-position': 'bottom' } },
+    { title: 'Kiri', patch: { 'dock-position': 'left' } },
+    { title: 'Kanan', patch: { 'dock-position': 'right' } },
+  ], '', false);
+
+  controls.number(dockGroup, 'Ukuran ikon (standalone)', ['dock-icon-size'], 24, 96, 2, 'px', { slider: true });
+  controls.choice(dockGroup, 'Auto-hide (standalone)', [
+    { title: 'Selalu tampil', patch: { 'dock-autohide-mode': 'always-visible' } },
+    { title: 'Auto-hide', patch: { 'dock-autohide-mode': 'autohide' } },
+    { title: 'Intellihide', patch: { 'dock-autohide-mode': 'intellihide' } },
+  ], 'Menyembunyikan dock saat tidak dibutuhkan.', false);
+
   controls.number(dockGroup, 'Perluasan kaca', ['dock-glass-expand'], 0, 50, 1, '', { slider: true });
   controls.number(dockGroup, 'Jarak tepi', ['dock-margin-bottom'], -5, 60, 1, '', { slider: true });
 
@@ -52,20 +73,20 @@ export function addDockPreferences(page, controls) {
   controls.number(wave, 'Skala maksimal', ['dock-magnify-scale'], 1.0, 2.5, 0.05, '', { slider: true });
   controls.number(wave, 'Radius gelombang', ['dock-magnify-radius'], 40, 320, 5, 'px', { slider: true });
 
-  addDashToDockIntegration(page, controls);
+  addDashToDockIntegration(page, controls, prefsWindow);
 }
 
-function addDashToDockIntegration(page, controls) {
+function addDashToDockIntegration(page, controls, prefsWindow) {
   const dtd = getSettings(DASH_TO_DOCK_SCHEMA);
-  const group = controls.group(page, 'Integrasi Dash to Dock',
+  const group = controls.group(page, 'Integrasi Dash to Dock (Kompatibilitas)',
     dtd
-      ? 'Kontrol Dash to Dock langsung dari sini agar menyatu dengan Liquid Glass.'
-      : 'Dash to Dock tidak terdeteksi. Pasang/aktifkan Dash to Dock untuk mengatur auto-hide, posisi, dan transparansi dari sini.');
+      ? 'Opsional: kontrol Dash to Dock saat kamu memilih mode "Dash to Dock".'
+      : 'Dash to Dock tidak terdeteksi. Mode Standalone tetap bisa dipakai tanpa Dash to Dock.');
 
   if (!dtd) {
     const row = new Adw.ActionRow({
       title: 'Status',
-      subtitle: 'Schema org.gnome.shell.extensions.dash-to-dock tidak ditemukan.',
+      subtitle: 'Schema org.gnome.shell.extensions.dash-to-dock tidak ditemukan. Ini normal jika kamu memakai mode Standalone.',
     });
     group.add(row);
     return;
@@ -96,7 +117,7 @@ function addDashToDockIntegration(page, controls) {
     }
     refresh();
     // Disconnect on window close.
-    controls.window.connect('close-request', () => { for (const id of ids) { try { dtd.disconnect(id); } catch (_e) {} } });
+    if (typeof prefsWindow?.connect === 'function') prefsWindow.connect('close-request', () => { for (const id of ids) { try { dtd.disconnect(id); } catch (_e) {} } });
   }
 
   // Position
@@ -116,7 +137,7 @@ function addDashToDockIntegration(page, controls) {
       dtd.set_string('dock-position', positions[row.selected] ?? 'BOTTOM');
     });
     const id = dtd.connect('changed::dock-position', refresh);
-    controls.window.connect('close-request', () => { try { dtd.disconnect(id); } catch (_e) {} });
+    if (typeof prefsWindow?.connect === 'function') prefsWindow.connect('close-request', () => { try { dtd.disconnect(id); } catch (_e) {} });
     refresh();
   }
 
@@ -137,7 +158,7 @@ function addDashToDockIntegration(page, controls) {
     };
     row.connect('notify::value', () => { if (!syncing) dtd.set_int('dash-max-icon-size', Math.round(row.value)); });
     const id = dtd.connect('changed::dash-max-icon-size', refresh);
-    controls.window.connect('close-request', () => { try { dtd.disconnect(id); } catch (_e) {} });
+    if (typeof prefsWindow?.connect === 'function') prefsWindow.connect('close-request', () => { try { dtd.disconnect(id); } catch (_e) {} });
     refresh();
   }
 

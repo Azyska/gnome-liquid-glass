@@ -87,6 +87,7 @@ export class TopBarManager {
     const panel = Main.panel as any;
     const panelBox = Main.layoutManager.panelBox;
     panel.add_style_class_name('liquid-glass-transparent');
+    panel.add_style_class_name('liquid-glass-topbar');
 
     const glass = new BackdropGlass({
       extensionPath: this._path, settings: this._settings, logger: this._logger, owner: 'top-bar', outline: 'top-bar',
@@ -402,6 +403,8 @@ export class TopBarManager {
       this._text.clear();
       return;
     }
+    // Keep top-bar text readable on changing wallpapers while staying cheap on iGPU:
+    // sample boxes (not every glyph), moderate interval, and reuse existing sampler throttling.
     this._text.start(this._settings.get_int(this._key('sample-interval-ms')),
       sanitizeColorPreference(this._settings.get_string(this._key('adaptive-text-preference'))));
   }
@@ -409,6 +412,27 @@ export class TopBarManager {
   private _textRoots(): Clutter.Actor[] {
     const panel = Main.panel as any;
     return [panel._leftBox, panel._centerBox, panel._rightBox].filter(box => box && box.mapped);
+  }
+
+  private _hasOpenMenu(): boolean {
+    try {
+      const panel = Main.panel as any;
+      const items = panel?.statusArea ? Object.values(panel.statusArea) : [];
+      for (const item of items as any[]) {
+        const menu = item?.menu ?? item?._delegate?.menu;
+        if (menu?.isOpen) return true;
+      }
+      // Fallback: panel buttons with active/checked state.
+      const boxes = [panel?._leftBox, panel?._centerBox, panel?._rightBox].filter(Boolean);
+      for (const box of boxes) {
+        for (const child of (box as any).get_children?.() ?? []) {
+          if (child?.has_style_pseudo_class?.('active') || child?.has_style_pseudo_class?.('checked')) return true;
+          const btn = (child instanceof St.Widget) ? this._findPanelButton(child) : null;
+          if (btn?.has_style_pseudo_class?.('active') || btn?.has_style_pseudo_class?.('checked')) return true;
+        }
+      }
+    } catch (_e) {}
+    return false;
   }
 
   // Visible child extent in bar coordinates.
@@ -449,13 +473,14 @@ export class TopBarManager {
     const left = this._margin.left, right = width - this._margin.right;
     const rects: number[][] = [];
     const textAnimating = this._style === 'islands' && this._text.isAnimating();
-    if (textAnimating) this._islandGeometryHoldFrames = 4;
+    const menuOpen = this._hasOpenMenu();
+    if (textAnimating || menuOpen) this._islandGeometryHoldFrames = Math.max(this._islandGeometryHoldFrames, menuOpen ? 8 : 4);
     else if (this._islandGeometryHoldFrames > 0) this._islandGeometryHoldFrames--;
-    const holdIslandGeometry = textAnimating || this._islandGeometryHoldFrames > 0;
+    const holdIslandGeometry = textAnimating || menuOpen || this._islandGeometryHoldFrames > 0;
     if (this._style === 'pill') {
       rects.push([left, top, right - left, pillHeight]);
     } else if (holdIslandGeometry && this._lastIslandRects.length > 0) {
-      // Text tweens can briefly disturb allocations; hold island geometry steady until they settle.
+      // Text tweens/menu open states can briefly disturb allocations; hold island geometry steady until they settle.
       rects.push(...this._lastIslandRects.map(rect => [...rect]));
     } else {
       for (const box of [panel._leftBox, panel._centerBox, panel._rightBox]) {
@@ -505,6 +530,7 @@ export class TopBarManager {
       glass.cleanup();
       if (isActorValid(glass)) glass.destroy();
       (Main.panel as any).remove_style_class_name('liquid-glass-transparent');
+      (Main.panel as any).remove_style_class_name('liquid-glass-topbar');
     }
     if (this._panelStyleId) Main.panel.disconnect(this._panelStyleId);
     this._panelStyleId = 0;

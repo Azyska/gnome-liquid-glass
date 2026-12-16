@@ -907,7 +907,7 @@ export function buildPreferences(window, settings) {
   controls.choice(surfaces, 'Terapkan kaca Quick Settings ke', QUICK_SETTINGS_GLASS, QUICK_SETTINGS_GLASS_HINT, false);
   controls.choice(surfaces, 'Popup', booleanChoices(POPUP_KEYS), 'Notifikasi dan indikator volume/kecerahan.');
 
-  addDockPreferences(effects, controls);
+  addDockPreferences(effects, controls, window);
 
   const rendering = controls.group(advanced, 'Rendering');
   controls.choice(rendering, 'Kualitas', QUALITY);
