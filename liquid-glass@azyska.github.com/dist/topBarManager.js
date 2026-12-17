@@ -54,13 +54,18 @@ export class TopBarManager {
         this._text = new AdaptiveTextColor(() => this._textRoots(), () => (this._glass ? [this._glass] : []), _logger, 'top bar');
     }
 
+    _startupSignalId = 0;
+    _startupTimeoutId = 0;
+    _startupIdleId = 0;
+    _startupReady = false;
+
     setup() {
         const watch = (key, fn) => this._settingsIds.push(this._settings.connect(`changed::${key}`, fn));
         watch('top-bar-style', () => this._apply());
         for (const key of ['tint-color', 'tint-strength', 'blur-radius', 'corner-radius', 'brightness', 'contrast', 'saturation'])
             watch(`top-bar-${key}`, () => this._applyMaterial());
         for (const key of ['enable-adaptive-text-color', 'sample-interval-ms', 'adaptive-text-preference'])
-            watch(`top-bar-${key}`, () => this._syncText());
+            watch(`top-bar-${key}`, () => { this._syncText(); this._text.update(); });
         for (const side of SIDES) {
             watch(`top-bar-margin-${side}`, () => this._applyLayout());
             watch(`top-bar-padding-${side}`, () => this._applyLayout());
@@ -70,6 +75,88 @@ export class TopBarManager {
 
     _key(suffix) {
         return `top-bar-${suffix}`;
+    }
+
+    _cancelStartupSync() {
+        if (this._startupSignalId) {
+            try {
+                Main.layoutManager.disconnect(this._startupSignalId);
+            }
+            catch (_e) { }
+            this._startupSignalId = 0;
+        }
+        if (this._startupTimeoutId) {
+            GLib.Source.remove(this._startupTimeoutId);
+            this._startupTimeoutId = 0;
+        }
+        if (this._startupIdleId) {
+            GLib.Source.remove(this._startupIdleId);
+            this._startupIdleId = 0;
+        }
+    }
+
+    _applyPanelClasses() {
+        const panel = Main.panel;
+        if (!isActorValid(panel))
+            return;
+        panel.add_style_class_name('liquid-glass-transparent');
+        panel.add_style_class_name('liquid-glass-topbar');
+    }
+
+    _scheduleInitialSync() {
+        this._cancelStartupSync();
+        const run = () => {
+            this._startupTimeoutId = 0;
+            this._startupIdleId = GLib.idle_add(GLib.PRIORITY_DEFAULT_IDLE, () => {
+                this._startupIdleId = 0;
+                if (!this._glass)
+                    return GLib.SOURCE_REMOVE;
+                this._startupReady = true;
+                this._applyPanelClasses();
+                ensureGlassAllocated(this._glass);
+                this._sync();
+                this._syncText();
+                this._text.update();
+                // One more pass after shell animation settles.
+                this._startupTimeoutId = GLib.timeout_add(GLib.PRIORITY_DEFAULT, 250, () => {
+                    this._startupTimeoutId = 0;
+                    if (!this._glass)
+                        return GLib.SOURCE_REMOVE;
+                    this._applyPanelClasses();
+                    ensureGlassAllocated(this._glass);
+                    this._sync();
+                    this._syncText();
+                    this._text.update();
+                    return GLib.SOURCE_REMOVE;
+                });
+                return GLib.SOURCE_REMOVE;
+            });
+        };
+        const startingUp = !!Main.layoutManager?._startingUp;
+        if (startingUp && Main.layoutManager?.connect) {
+            this._startupSignalId = Main.layoutManager.connect('startup-complete', () => {
+                if (this._startupSignalId) {
+                    try {
+                        Main.layoutManager.disconnect(this._startupSignalId);
+                    }
+                    catch (_e) { }
+                    this._startupSignalId = 0;
+                }
+                // Small delay so login animation/frame settles before first blur copy.
+                this._startupTimeoutId = GLib.timeout_add(GLib.PRIORITY_DEFAULT, 400, () => {
+                    this._startupTimeoutId = 0;
+                    run();
+                    return GLib.SOURCE_REMOVE;
+                });
+            });
+            return;
+        }
+        // Normal enable/restart path (not during shell startup): sync next idle.
+        this._startupIdleId = GLib.idle_add(GLib.PRIORITY_DEFAULT_IDLE, () => {
+            this._startupIdleId = 0;
+            run();
+            return GLib.SOURCE_REMOVE;
+        });
     }
 
     _apply() {
@@ -85,13 +172,13 @@ export class TopBarManager {
     _create() {
         const panel = Main.panel;
         const panelBox = Main.layoutManager.panelBox;
-        panel.add_style_class_name('liquid-glass-transparent');
-        panel.add_style_class_name('liquid-glass-topbar');
         const glass = new BackdropGlass({
             extensionPath: this._path, settings: this._settings, logger: this._logger, owner: 'top-bar', outline: 'top-bar',
         });
         this._glass = glass;
         glass.reactive = false;
+        glass.hide();
+        this._startupReady = false;
         glass.setPadding(SHADER_PADDING);
         glass.setIsDock(false);
         glass.setMultiRegionMode(this._style === 'islands');
@@ -115,22 +202,14 @@ export class TopBarManager {
             honourFreeze: true,
             errorTag: 'TopBarManager',
             step: () => {
+                if (!this._startupReady)
+                    return;
                 ensureGlassAllocated(this._glass);
                 this._sync();
             },
         });
-        // Initial login/session timing: wait one idle/frame boundary so panel allocation is stable
-        // before first geometry/copy sync (prevents first-frame transparent/hole state).
-        GLib.idle_add(GLib.PRIORITY_DEFAULT_IDLE, () => {
-            if (!this._glass)
-                return GLib.SOURCE_REMOVE;
-            ensureGlassAllocated(this._glass);
-            this._sync();
-            this._syncText();
-            return GLib.SOURCE_REMOVE;
-        });
-        this._sync();
-        this._syncText();
+        // Delay initial sync during login/startup to avoid competing with shell startup animation frames.
+        this._scheduleInitialSync();
     }
 
     _connectBoxSignals() {
@@ -184,6 +263,10 @@ export class TopBarManager {
         glass.setBrightness(this._settings.get_double(this._key('brightness')));
         glass.setContrast(this._settings.get_double(this._key('contrast')));
         glass.setSaturation(this._settings.get_double(this._key('saturation')));
+        // Material changes can affect perceived luminance; refresh adaptive text sampling.
+        this._text.invalidate();
+        if (this._startupReady)
+            this._text.update();
     }
 
     _insets(kind) {
@@ -429,6 +512,8 @@ export class TopBarManager {
         // Keep top-bar text readable on changing wallpapers while staying cheap on iGPU:
         // sample boxes (not every glyph), moderate interval, and reuse existing sampler throttling.
         this._text.start(this._settings.get_int(this._key('sample-interval-ms')), sanitizeColorPreference(this._settings.get_string(this._key('adaptive-text-preference'))));
+        if (this._startupReady)
+            this._text.update();
     }
 
     _textRoots() {
@@ -488,6 +573,8 @@ export class TopBarManager {
                 glass.hide();
             return;
         }
+        if (this._startupReady)
+            this._applyPanelClasses();
         if (!glass.visible)
             glass.show();
         glass.opacity = Math.round(panelBox.opacity * panel.opacity / 255);
@@ -558,6 +645,7 @@ export class TopBarManager {
     }
 
     _remove() {
+        this._cancelStartupSync();
         stopStageLoop(this._frameSignalSlot, this._frameSlot);
         this._text.clear();
         const glass = this._glass;
@@ -588,6 +676,7 @@ export class TopBarManager {
     }
 
     cleanup() {
+        this._cancelStartupSync();
         for (const id of this._settingsIds)
             this._settings.disconnect(id);
         this._settingsIds = [];

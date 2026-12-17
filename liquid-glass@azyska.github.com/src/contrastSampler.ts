@@ -623,10 +623,10 @@ export class StageContrastSampler {
     }
 
     // Readability guard for very bright/white or very dark backdrops.
-    // Bright/white background => force dark text/icon color when white is weak.
-    if (rawDark >= MIN_READABLE_CONTRAST && (rawLight < 2.2 || luminance > 0.72)) {
+    // Bright/white background (including bright sky blue) => force dark text/icon when white is weak.
+    if (rawDark >= MIN_READABLE_CONTRAST && (rawLight < 3.0 || luminance > 0.50)) {
       isBright = true;
-    } else if (rawLight >= MIN_READABLE_CONTRAST && (rawDark < 2.2 || luminance < 0.28)) {
+    } else if (rawLight >= MIN_READABLE_CONTRAST && (rawDark < 3.0 || luminance < 0.28)) {
       isBright = false;
     }
 

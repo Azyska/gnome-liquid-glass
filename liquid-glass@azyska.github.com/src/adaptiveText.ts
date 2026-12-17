@@ -137,9 +137,14 @@ export class AdaptiveTextColor {
 
     const own = entry.style.trim();
     const prefix = own ? `${own.replace(/;$/, '')}; ` : '';
+    // Expose readable contrast classes for CSS overrides (top bar/icons/labels).
+    const dark = color.toLowerCase() === (this._config.darkTextColor || '#1a1a1a').toLowerCase();
+    actor.remove_style_class_name('liquid-glass-text-dark');
+    actor.remove_style_class_name('liquid-glass-text-light');
+    actor.add_style_class_name(dark ? 'liquid-glass-text-dark' : 'liquid-glass-text-light');
     const apply = (r: number, g: number, b: number, a: number) => {
       const rgba = `rgba(${r}, ${g}, ${b}, ${a.toFixed(3)})`;
-      actor.set_style(`${prefix}color: ${rgba}; -st-icon-foreground-color: ${rgba};`);
+      actor.set_style(`${prefix}color: ${rgba} !important; -st-icon-style: symbolic; -st-icon-foreground-color: ${rgba} !important;`);
     };
     const target = hexToRgb(color);
     if (skip) {
@@ -165,6 +170,8 @@ export class AdaptiveTextColor {
     for (const [actor, entry] of this._styled) {
       adaptiveColorTweener.cancel(actor);
       actor.disconnect(entry.destroyId);
+      actor.remove_style_class_name('liquid-glass-text-dark');
+      actor.remove_style_class_name('liquid-glass-text-light');
       actor.set_style(entry.style || null);
     }
     this._styled.clear();

@@ -211,7 +211,7 @@
     box-shadow: none !important;
     border-color: transparent !important;
     transition: none !important;
-    text-shadow: none;
+    text-shadow: none !important;
 }
 
 .liquid-glass-topbar .panel-button:hover {
@@ -232,6 +232,31 @@
 #panel.liquid-glass-topbar .panel-button {
     -natural-hpadding: 12px;
     -minimum-hpadding: 6px;
+}
+
+/* Adaptive text colors on top bar (inline style is primary; classes act as fallback/selector hook). */
+#panel.liquid-glass-topbar .liquid-glass-text-dark,
+#panel.liquid-glass-topbar .liquid-glass-text-dark StLabel,
+#panel.liquid-glass-topbar .liquid-glass-text-dark StIcon,
+#panel.liquid-glass-topbar .panel-button.liquid-glass-text-dark,
+#panel.liquid-glass-topbar .panel-button.liquid-glass-text-dark StLabel,
+#panel.liquid-glass-topbar .panel-button.liquid-glass-text-dark StIcon {
+    color: rgba(15, 20, 28, 0.94) !important;
+    -st-icon-style: symbolic;
+    -st-icon-foreground-color: rgba(15, 20, 28, 0.94) !important;
+    text-shadow: none !important;
+}
+
+#panel.liquid-glass-topbar .liquid-glass-text-light,
+#panel.liquid-glass-topbar .liquid-glass-text-light StLabel,
+#panel.liquid-glass-topbar .liquid-glass-text-light StIcon,
+#panel.liquid-glass-topbar .panel-button.liquid-glass-text-light,
+#panel.liquid-glass-topbar .panel-button.liquid-glass-text-light StLabel,
+#panel.liquid-glass-topbar .panel-button.liquid-glass-text-light StIcon {
+    color: rgba(242, 242, 242, 0.96) !important;
+    -st-icon-style: symbolic;
+    -st-icon-foreground-color: rgba(242, 242, 242, 0.96) !important;
+    text-shadow: none !important;
 }
 
 /* Desktop widgets. The card's glass is drawn behind it; the colours here are

@@ -286,7 +286,10 @@ export class DashManager {
     this._magnifier.setup();
 
     let frameTick = () => {
-      if (!this._isEffectActive || !this.glass || !this.targetActor.mapped) return;
+      if (!this._isEffectActive || !this.glass || !isActorValid(this.targetActor)) return;
+      let mapped = false;
+      try { mapped = !!this.targetActor.mapped; } catch (_e) { return; }
+      if (!mapped) return;
       if (isFrameSyncFrozen()) return;
 
       const nowUs = GLib.get_monotonic_time();
@@ -309,7 +312,9 @@ export class DashManager {
     // The glass is the dock's sibling, so it stays up when the dock is
     // hidden as a whole (for instance over a fullscreen window).
     let mapSignalId = this.targetActor.connect('notify::mapped', () => {
-      if (this.targetActor.mapped) {
+      let mapped = false;
+      try { mapped = isActorValid(this.targetActor) && !!this.targetActor.mapped; } catch (_e) { mapped = false; }
+      if (mapped) {
         startFrameSync();
       } else {
         this._stopFrameSync();
@@ -318,9 +323,11 @@ export class DashManager {
     });
     this._signals.push(mapSignalId);
 
-    if (this.targetActor.mapped) {
-      startFrameSync();
-    }
+    try {
+      if (isActorValid(this.targetActor) && this.targetActor.mapped) {
+        startFrameSync();
+      }
+    } catch (_e) {}
   }
 
   // Runs at paint time (see GlassActor.setLiveGeometryHook()), when the
@@ -377,11 +384,14 @@ export class DashManager {
   private _liveSource: { actor: any, rawX: number, rawY: number } | null = null;
 
   private _readDockBounds(): DockBounds | null {
+    if (!isActorValid(this.targetActor)) return null;
     let sourceActor = this.targetActor;
-    let children = this.targetActor.get_children() as St.Widget[];
+    const children = this.targetActor.get_children() as St.Widget[];
+    let dashBg: St.Widget | null = null;
     for (let i = 0; i < children.length; i++) {
       if (children[i].has_style_class_name('dash-background')) {
         children[i].opacity = 0;
+        dashBg = children[i];
         sourceActor = children[i];
       }
     }
@@ -389,10 +399,68 @@ export class DashManager {
     let [baseW, baseH] = sourceActor.get_size();
     let [absX, absY] = sourceActor.get_transformed_position();
     if (Number.isNaN(absX) || Number.isNaN(absY)) return null;
+
+    // Prefer tight icon-row bounds when dash-background is wider than actual icons
+    // (common on standalone dock), so glass follows icon extent instead of a wide box.
+    if (dashBg && sourceActor === dashBg) {
+      const iconBounds = this._readDockIconBounds(dashBg);
+      if (iconBounds) {
+        const iconArea = iconBounds.baseW * iconBounds.baseH;
+        const bgArea = baseW * baseH;
+        const muchWider = iconBounds.baseW > 0 && baseW > iconBounds.baseW * 1.08;
+        const muchTaller = iconBounds.baseH > 0 && baseH > iconBounds.baseH * 1.08;
+        if (iconArea > 0 && (muchWider || muchTaller || bgArea > iconArea * 1.2)) {
+          absX = iconBounds.absX;
+          absY = iconBounds.absY;
+          baseW = iconBounds.baseW;
+          baseH = iconBounds.baseH;
+        }
+      }
+    }
+
     // The uncorrected position, which _syncGlassGeometryLive() compares against.
     this._liveSource = { actor: sourceActor, rawX: absX, rawY: absY };
     const bounds = { absX, absY, baseW, baseH };
     return sourceActor === this.targetActor ? bounds : clipDockBounds(bounds, this._actorBounds(this.targetActor));
+  }
+
+  private _readDockIconBounds(scope: St.Widget): DockBounds | null {
+    const nodes: any[] = [scope];
+    let minX = Infinity;
+    let minY = Infinity;
+    let maxX = -Infinity;
+    let maxY = -Infinity;
+    const seen = new Set<any>();
+
+    while (nodes.length > 0) {
+      const node = nodes.shift();
+      if (!node || seen.has(node)) continue;
+      seen.add(node);
+
+      const isIconTile =
+        typeof node.has_style_class_name === 'function' &&
+        (node.has_style_class_name('overview-tile') ||
+          node.has_style_class_name('show-apps') ||
+          node.has_style_class_name('app-well-app') ||
+          node.has_style_class_name('dash-item-container'));
+
+      if (isIconTile && isActorValid(node) && node.mapped && node.opacity > 0) {
+        const [x, y] = node.get_transformed_position();
+        const [w, h] = node.get_transformed_size();
+        if (Number.isFinite(x) && Number.isFinite(y) && w > 1 && h > 1) {
+          minX = Math.min(minX, x);
+          minY = Math.min(minY, y);
+          maxX = Math.max(maxX, x + w);
+          maxY = Math.max(maxY, y + h);
+        }
+      }
+
+      const children = typeof node.get_children === 'function' ? node.get_children() : [];
+      for (const child of children) nodes.push(child);
+    }
+
+    if (!Number.isFinite(minX) || !Number.isFinite(minY) || maxX <= minX || maxY <= minY) return null;
+    return { absX: minX, absY: minY, baseW: maxX - minX, baseH: maxY - minY };
   }
 
   private _stabilizeDockBounds(bounds: DockBounds, edges: DockEdges): DockBounds {
@@ -484,10 +552,12 @@ export class DashManager {
     const { absX, absY, baseW, baseH } = bounds;
     const w = Math.max(1.0, baseW), h = Math.max(1.0, baseH);
     const isHorizontal = w >= h;
-    // Keep glass padding balanced around icons; horizontal docks used to feel too wide on left/right.
+    // Keep glass padding proportional to icon row/column thickness (avoid wide left/right on horizontal dock).
     const expand = Math.max(0, this._glassExpand);
-    const padX = isHorizontal ? Math.min(expand, 2) : expand;
-    const padY = isHorizontal ? expand : Math.min(expand, 2);
+    const thickness = isHorizontal ? h : w;
+    const basePad = Math.max(2, Math.min(10, Math.round(thickness * 0.08)));
+    const padX = isHorizontal ? Math.min(expand + basePad, basePad + 4) : (expand + basePad);
+    const padY = isHorizontal ? (expand + basePad) : Math.min(expand + basePad, basePad + 4);
     let bgW = Math.max(1.0, w + (SHADER_PADDING * 2) + (padX * 2));
     let bgH = Math.max(1.0, h + (SHADER_PADDING * 2) + (padY * 2));
     let bgX = absX - SHADER_PADDING - padX;

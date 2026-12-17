@@ -252,12 +252,13 @@ export class StandaloneDock {
 
     this._refreshDashIcons();
 
-    // Let the dash compute its preferred size.
+    // Let the dash compute its preferred size. Keep padding tight/symmetric.
     this._container.set_style('padding: 4px;');
     const [, natW] = this._container.get_preferred_width(-1);
     const [, natH] = this._container.get_preferred_height(vertical ? maxH : -1);
-    const w = Math.max(72, Math.min(natW || maxW, maxW));
-    const h = Math.max(56, Math.min(natH || 72, maxH));
+    // Clamp to actual content width so background glass hugs icon row (no oversized side gaps).
+    const w = Math.max(72, Math.min(Math.ceil(natW || 72), maxW));
+    const h = Math.max(56, Math.min(Math.ceil(natH || 72), maxH));
 
     let x = monitor.x + Math.round((monitor.width - w) / 2);
     let y = monitor.y + monitor.height - h - margin;
