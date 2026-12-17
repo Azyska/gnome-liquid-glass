@@ -296,6 +296,11 @@ export class StandaloneDock {
                 this._dash.width = maxW;
         }
         catch (_e) { }
+        // Keep icons natural (no shell icon plate/shadow styling from theme).
+        try {
+            this._dash?.add_style_class_name?.('liquid-glass-standalone-dock');
+        }
+        catch (_e) { }
         this._refreshDashIcons();
         // Let the dash compute its preferred size.
         this._container.set_style('padding: 4px;');

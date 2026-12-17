@@ -245,6 +245,10 @@ export class StandaloneDock {
       if (vertical) (this._dash as any).height = maxH;
       else (this._dash as any).width = maxW;
     } catch (_e) {}
+    // Keep icons natural (no shell icon plate/shadow styling from theme).
+    try {
+      this._dash?.add_style_class_name?.('liquid-glass-standalone-dock');
+    } catch (_e) {}
 
     this._refreshDashIcons();
 

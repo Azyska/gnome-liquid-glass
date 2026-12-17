@@ -329,6 +329,8 @@ export class IconStyler {
   }
 
   private _wanted(styled: Styled): boolean {
+    // Dock icons must stay sharp/natural (no glass plate/blur overlay on app glyphs).
+    if (styled.surface === 'dock') return false;
     return this._settings.get_boolean(`icon-style-${styled.surface}`) && this._wantedApp(styled.appId);
   }
 

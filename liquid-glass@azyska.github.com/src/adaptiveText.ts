@@ -173,7 +173,7 @@ export class AdaptiveTextColor {
 
 function collectText(actor: Clutter.Actor, out: Clutter.Actor[]): void {
   if (!actor.visible) return;
-  if (actor instanceof St.Label || actor instanceof St.Icon || actor instanceof St.Button || (actor as any) instanceof Clutter.Text) {
+  if (actor instanceof St.Label || actor instanceof St.Icon || actor instanceof St.Button) {
     out.push(actor);
     // Still traverse button children for icon+label composites.
     if (!(actor instanceof St.Button)) return;

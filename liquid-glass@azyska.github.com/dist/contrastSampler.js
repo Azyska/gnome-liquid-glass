@@ -578,6 +578,14 @@ export class StageContrastSampler {
             if (alternative > current * advantage)
                 isBright = !isBright;
         }
+        // Readability guard for very bright/white or very dark backdrops.
+        // Bright/white background => force dark text/icon color when white is weak.
+        if (rawDark >= MIN_READABLE_CONTRAST && (rawLight < 2.2 || luminance > 0.72)) {
+            isBright = true;
+        }
+        else if (rawLight >= MIN_READABLE_CONTRAST && (rawDark < 2.2 || luminance < 0.28)) {
+            isBright = false;
+        }
         // Readability wins over smoothing and over the preference: switch at once
         // when the current color is unreadable and the other is not.
         const rawCurrent = isBright ? rawDark : rawLight;

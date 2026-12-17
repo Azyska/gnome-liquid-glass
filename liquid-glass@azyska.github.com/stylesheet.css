@@ -28,6 +28,41 @@
     box-shadow: none !important;
 }
 
+/* Standalone/dock icons: keep natural glyphs only (no outline, border, shadow plate). */
+.liquid-glass-standalone-dock .app-well-app .overview-icon,
+.liquid-glass-standalone-dock .show-apps .overview-icon,
+.liquid-glass-standalone-dock .dash-item-container .overview-icon,
+.liquid-glass-transparent .app-well-app .overview-icon,
+.liquid-glass-transparent .show-apps .overview-icon,
+.liquid-glass-transparent .dash-item-container .overview-icon {
+    background-color: transparent !important;
+    background-image: none !important;
+    border: none !important;
+    box-shadow: none !important;
+    text-shadow: none !important;
+}
+
+.liquid-glass-standalone-dock .app-well-app:hover .overview-icon,
+.liquid-glass-standalone-dock .app-well-app:focus .overview-icon,
+.liquid-glass-standalone-dock .app-well-app:selected .overview-icon,
+.liquid-glass-standalone-dock .app-well-app:active .overview-icon,
+.liquid-glass-standalone-dock .show-apps:hover .overview-icon,
+.liquid-glass-standalone-dock .show-apps:focus .overview-icon,
+.liquid-glass-standalone-dock .show-apps:checked .overview-icon,
+.liquid-glass-transparent .app-well-app:hover .overview-icon,
+.liquid-glass-transparent .app-well-app:focus .overview-icon,
+.liquid-glass-transparent .app-well-app:selected .overview-icon,
+.liquid-glass-transparent .app-well-app:active .overview-icon,
+.liquid-glass-transparent .show-apps:hover .overview-icon,
+.liquid-glass-transparent .show-apps:focus .overview-icon,
+.liquid-glass-transparent .show-apps:checked .overview-icon {
+    background-color: transparent !important;
+    background-image: none !important;
+    border: none !important;
+    box-shadow: none !important;
+    text-shadow: none !important;
+}
+
 /* Plain calendar days; today and interactive states keep their theme style. */
 .liquid-glass-transparent .calendar-day:not(.calendar-today):not(:hover):not(:active):not(:focus):not(:checked) {
     background-color: transparent !important;

@@ -2,6 +2,7 @@ import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 import * as PopupMenu from 'resource:///org/gnome/shell/ui/popupMenu.js';
 import Clutter from 'gi://Clutter';
 import St from 'gi://St';
+import GLib from 'gi://GLib';
 import { BackdropGlass } from './rendering/backdropGlass.js';
 import { ensureGlassAllocated } from './actors/allocation.js';
 import { isActorValid } from './actors/lifecycle.js';
@@ -118,7 +119,16 @@ export class TopBarManager {
                 this._sync();
             },
         });
-        ensureGlassAllocated(this._glass);
+        // Initial login/session timing: wait one idle/frame boundary so panel allocation is stable
+        // before first geometry/copy sync (prevents first-frame transparent/hole state).
+        GLib.idle_add(GLib.PRIORITY_DEFAULT_IDLE, () => {
+            if (!this._glass)
+                return GLib.SOURCE_REMOVE;
+            ensureGlassAllocated(this._glass);
+            this._sync();
+            this._syncText();
+            return GLib.SOURCE_REMOVE;
+        });
         this._sync();
         this._syncText();
     }
@@ -481,11 +491,14 @@ export class TopBarManager {
         if (!glass.visible)
             glass.show();
         glass.opacity = Math.round(panelBox.opacity * panel.opacity / 255);
-        const [x, y] = panelBox.get_transformed_position();
+        const [rawX, rawY] = panelBox.get_transformed_position();
         const width = Math.round(panelBox.width);
         const height = Math.round(panel.height);
-        if (!Number.isFinite(x) || !Number.isFinite(y) || width < 1 || height < 1)
+        if (!Number.isFinite(rawX) || !Number.isFinite(rawY) || width < 1 || height < 1)
             return;
+        // Avoid subpixel/1px jitter causing blur redraw/blink on side islands.
+        const x = Math.round(rawX);
+        const y = Math.round(rawY);
         const { top, bottom } = this._margin;
         const pillHeight = height - top - bottom;
         const left = this._margin.left, right = width - this._margin.right;

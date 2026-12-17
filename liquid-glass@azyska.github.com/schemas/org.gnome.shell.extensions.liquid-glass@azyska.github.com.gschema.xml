@@ -16,6 +16,7 @@
     <key name="dock-glass-expand" type="i">
       <default>0</default>
       <summary>Glass expand pixels</summary>
+      <description>Extra space around the dock glass. Horizontal padding is balanced by runtime so left/right is not wider than needed.</description>
     </key>
     <key name="dock-margin-bottom" type="i">
       <default>8</default>

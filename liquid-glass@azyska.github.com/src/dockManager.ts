@@ -483,10 +483,15 @@ export class DashManager {
   private _syncDockGlass(bounds: DockBounds, monitor: DockMonitor): void {
     const { absX, absY, baseW, baseH } = bounds;
     const w = Math.max(1.0, baseW), h = Math.max(1.0, baseH);
-    let bgW = Math.max(1.0, w + (SHADER_PADDING * 2) + (this._glassExpand * 2));
-    let bgH = Math.max(1.0, h + (SHADER_PADDING * 2) + (this._glassExpand * 2));
-    let bgX = absX - SHADER_PADDING - this._glassExpand;
-    let bgY = absY - SHADER_PADDING - this._glassExpand;
+    const isHorizontal = w >= h;
+    // Keep glass padding balanced around icons; horizontal docks used to feel too wide on left/right.
+    const expand = Math.max(0, this._glassExpand);
+    const padX = isHorizontal ? Math.min(expand, 2) : expand;
+    const padY = isHorizontal ? expand : Math.min(expand, 2);
+    let bgW = Math.max(1.0, w + (SHADER_PADDING * 2) + (padX * 2));
+    let bgH = Math.max(1.0, h + (SHADER_PADDING * 2) + (padY * 2));
+    let bgX = absX - SHADER_PADDING - padX;
+    let bgY = absY - SHADER_PADDING - padY;
 
     // The glass covers the whole monitor; the shader draws only the glass
     // rect, in monitor-local coordinates.
