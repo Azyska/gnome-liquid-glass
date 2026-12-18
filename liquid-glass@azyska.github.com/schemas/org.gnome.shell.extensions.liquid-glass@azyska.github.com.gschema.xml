@@ -14,9 +14,10 @@
       <description>Whether to apply the liquid glass effect to the dash to dock.</description>
     </key>
     <key name="dock-glass-expand" type="i">
+      <range min="0" max="32"/>
       <default>0</default>
-      <summary>Glass expand pixels</summary>
-      <description>Extra space around the dock glass. Horizontal padding is balanced by runtime so left/right is not wider than needed.</description>
+      <summary>Padding kaca dock (seragam)</summary>
+      <description>Padding seragam kaca dock dalam piksel. Nilai yang sama diterapkan ke kiri, kanan, atas, dan bawah.</description>
     </key>
     <key name="dock-margin-bottom" type="i">
       <default>8</default>
@@ -61,7 +62,7 @@
       <description>Screen edge used by the standalone dock.</description>
     </key>
     <key name="dock-icon-size" type="i">
-      <range min="24" max="96"/>
+      <range min="8" max="96"/>
       <default>48</default>
       <summary>Standalone dock icon size</summary>
       <description>Icon size used by the standalone dock, in pixels.</description>

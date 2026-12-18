@@ -77,26 +77,51 @@ export class AdaptiveTextColor {
     }
 
     update() {
-        if (this._inFlight || this._pending > 0 || this._options.held?.())
+        if (this._pending > 0 || this._options.held?.())
             return;
+        if (this._inFlight) {
+            // Don't block forever on overlapping timer/update calls; queue one retry.
+            if (this._queuedUpdate)
+                return;
+            this._queuedUpdate = GLib.idle_add(GLib.PRIORITY_DEFAULT_IDLE, () => {
+                this._queuedUpdate = 0;
+                this.update();
+                return GLib.SOURCE_REMOVE;
+            });
+            return;
+        }
         const targets = [];
         for (const root of this._roots()) {
+            if (!isActorValid(root))
+                continue;
+            // Include root (panel box / status indicators box) so CSS inheritance applies broadly.
+            targets.push(root);
             if (!this._options.ownColor)
                 collectText(root, targets);
-            else if (root.visible)
-                targets.push(root);
         }
-        if (targets.length === 0)
+        const uniq = [];
+        const seen = new Set();
+        for (const t of targets) {
+            if (!t || seen.has(t))
+                continue;
+            seen.add(t);
+            uniq.push(t);
+        }
+        if (uniq.length === 0) {
+            this._logger.log(`[LG-DEBUG][adaptive:${this._label}] no targets (roots=${this._roots().length})`);
             return;
+        }
         this._inFlight = true;
         const skip = this._first;
         this._first = false;
         const glasses = () => this._glasses().filter(g => g.mapped);
-        this._sampler.chooseColorsForActors(targets, this._config, null, () => glasses().reduce((sum, g) => sum + (g.paintCount ?? NaN), 0), glasses)
+        this._sampler.chooseColorsForActors(uniq, this._config, null, () => glasses().reduce((sum, g) => sum + (g.paintCount ?? NaN), 0), glasses)
             .then(colors => {
             const batch = GLib.get_monotonic_time();
             for (const [actor, color] of colors)
                 this._apply(actor, color, skip, batch);
+            const dbg = this._sampler.lastDebug ?? {};
+            this._logger.log(`[LG-DEBUG][adaptive:${this._label}] luminance=${dbg.luminance ?? 'n/a'} chosen=${dbg.chosen ?? 'n/a'} bright=${dbg.bright ?? 'n/a'} targets=${uniq.length} applied=${colors.size} skip=${skip}`);
         })
             .catch(e => this._logger.error(`[Liquid Glass] ${this._label} text color update failed: ${e}`))
             .finally(() => { this._inFlight = false; });
@@ -183,14 +208,19 @@ export class AdaptiveTextColor {
 }
 
 function collectText(actor, out) {
-    if (!actor.visible)
+    if (!actor || !actor.visible)
         return;
+    // Include common panel text/icon actors (clock label, app menu label, status icons/buttons).
     if (actor instanceof St.Label || actor instanceof St.Icon || actor instanceof St.Button) {
         out.push(actor);
-        // Still traverse button children for icon+label composites.
-        if (!(actor instanceof St.Button))
-            return;
     }
-    for (const child of actor.get_children())
-        collectText(child, out);
+    // Also catch Clutter.Text / other icon-like actors that may not be St.Label/St.Icon subclasses.
+    const ctor = actor?.constructor?.name ?? '';
+    if (ctor === 'Text' || ctor === 'ClutterText')
+        out.push(actor);
+    try {
+        for (const child of actor.get_children?.() ?? [])
+            collectText(child, out);
+    }
+    catch (_e) { }
 }

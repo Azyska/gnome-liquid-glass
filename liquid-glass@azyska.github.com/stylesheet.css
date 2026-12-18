@@ -205,26 +205,37 @@
 .liquid-glass-topbar .panel-button.clock-display:hover,
 .liquid-glass-topbar .panel-button.clock-display:active,
 .liquid-glass-topbar .panel-button.clock-display:focus,
-.liquid-glass-topbar .panel-button.clock-display:checked {
+.liquid-glass-topbar .panel-button.clock-display:checked,
+#panel.liquid-glass-topbar .panel-button,
+#panel.liquid-glass-topbar .panel-button:hover,
+#panel.liquid-glass-topbar .panel-button:active,
+#panel.liquid-glass-topbar .panel-button:overview,
+#panel.liquid-glass-topbar .panel-button:focus,
+#panel.liquid-glass-topbar .panel-button:checked {
     background-color: transparent !important;
     background-image: none !important;
     box-shadow: none !important;
+    border: none !important;
     border-color: transparent !important;
     transition: none !important;
     text-shadow: none !important;
 }
 
-.liquid-glass-topbar .panel-button:hover {
-    background-color: rgba(255, 255, 255, 0.10) !important;
-    border-radius: 12px !important;
-}
-
+/* Keep button states visually stable (prevents left/right indicator flicker on hover/active). */
+.liquid-glass-topbar .panel-button:hover,
 .liquid-glass-topbar .panel-button:active,
 .liquid-glass-topbar .panel-button:overview,
 .liquid-glass-topbar .panel-button:focus,
-.liquid-glass-topbar .panel-button:checked {
-    background-color: rgba(255, 255, 255, 0.16) !important;
-    border-radius: 12px !important;
+.liquid-glass-topbar .panel-button:checked,
+#panel.liquid-glass-topbar .panel-button:hover,
+#panel.liquid-glass-topbar .panel-button:active,
+#panel.liquid-glass-topbar .panel-button:overview,
+#panel.liquid-glass-topbar .panel-button:focus,
+#panel.liquid-glass-topbar .panel-button:checked {
+    background-color: transparent !important;
+    background-image: none !important;
+    box-shadow: none !important;
+    border: none !important;
 }
 
 /* When panel menus are open, avoid theme dimming/opaque fills from making blur blink. */

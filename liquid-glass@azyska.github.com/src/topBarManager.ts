@@ -61,6 +61,7 @@ export class TopBarManager {
   private _startupTimeoutId = 0;
   private _startupIdleId = 0;
   private _startupReady = false;
+  private _panelClassesApplied = false;
 
   setup(): void {
     const watch = (key: string, fn: () => void) =>
@@ -97,61 +98,28 @@ export class TopBarManager {
   }
 
   private _applyPanelClasses(): void {
+    if (this._panelClassesApplied) return;
     const panel = Main.panel as any;
     if (!isActorValid(panel)) return;
     panel.add_style_class_name('liquid-glass-transparent');
     panel.add_style_class_name('liquid-glass-topbar');
+    this._panelClassesApplied = true;
+    this._logger.log('[LG-DEBUG][topbar] panel classes applied once');
   }
 
   private _scheduleInitialSync(): void {
     this._cancelStartupSync();
-    const run = () => {
-      this._startupTimeoutId = 0;
-      this._startupIdleId = GLib.idle_add(GLib.PRIORITY_DEFAULT_IDLE, () => {
-        this._startupIdleId = 0;
-        if (!this._glass) return GLib.SOURCE_REMOVE;
-        this._startupReady = true;
-        this._applyPanelClasses();
-        ensureGlassAllocated(this._glass);
-        this._sync();
-        this._syncText();
-        this._text.update();
-        // One more pass after shell animation settles.
-        this._startupTimeoutId = GLib.timeout_add(GLib.PRIORITY_DEFAULT, 250, () => {
-          this._startupTimeoutId = 0;
-          if (!this._glass) return GLib.SOURCE_REMOVE;
-          this._applyPanelClasses();
-          ensureGlassAllocated(this._glass);
-          this._sync();
-          this._syncText();
-          this._text.update();
-          return GLib.SOURCE_REMOVE;
-        });
-        return GLib.SOURCE_REMOVE;
-      });
-    };
-
-    const startingUp = !!(Main.layoutManager as any)?._startingUp;
-    if (startingUp && (Main.layoutManager as any)?.connect) {
-      this._startupSignalId = (Main.layoutManager as any).connect('startup-complete', () => {
-        if (this._startupSignalId) {
-          try { (Main.layoutManager as any).disconnect(this._startupSignalId); } catch (_e) {}
-          this._startupSignalId = 0;
-        }
-        // Small delay so login animation/frame settles before first blur copy.
-        this._startupTimeoutId = GLib.timeout_add(GLib.PRIORITY_DEFAULT, 400, () => {
-          this._startupTimeoutId = 0;
-          run();
-          return GLib.SOURCE_REMOVE;
-        });
-      });
-      return;
-    }
-
-    // Normal enable/restart path (not during shell startup): sync next idle.
+    // Sync immediately (no startup-complete delay) to avoid full top-bar blink.
     this._startupIdleId = GLib.idle_add(GLib.PRIORITY_DEFAULT_IDLE, () => {
       this._startupIdleId = 0;
-      run();
+      if (!this._glass) return GLib.SOURCE_REMOVE;
+      this._startupReady = true;
+      ensureGlassAllocated(this._glass);
+      this._sync(); // shows glass first
+      this._applyPanelClasses(); // then make panel transparent once
+      this._syncText();
+      this._text.update();
+      this._logger.log(`[LG-DEBUG][topbar] activated startupReady=${this._startupReady} startingUp=${!!(Main.layoutManager as any)?._startingUp}`);
       return GLib.SOURCE_REMOVE;
     });
   }
@@ -175,6 +143,7 @@ export class TopBarManager {
     glass.reactive = false;
     glass.hide();
     this._startupReady = false;
+    this._panelClassesApplied = false;
     glass.setPadding(SHADER_PADDING);
     glass.setIsDock(false);
     glass.setMultiRegionMode(this._style === 'islands');
@@ -496,7 +465,23 @@ export class TopBarManager {
 
   private _textRoots(): Clutter.Actor[] {
     const panel = Main.panel as any;
-    return [panel._leftBox, panel._centerBox, panel._rightBox].filter(box => box && box.mapped);
+    const roots: Clutter.Actor[] = [];
+    for (const box of [panel._leftBox, panel._centerBox, panel._rightBox]) {
+      if (box && isActorValid(box)) roots.push(box);
+    }
+    // Explicitly include common containers/labels when present (clock, status indicators).
+    const status = panel?.statusArea ?? {};
+    const extra = [
+      status?.activities?.container,
+      status?.dateMenu?.container ?? status?.dateMenu?.actor,
+      status?.dateMenu?._clockDisplay,
+      status?.quickSettings?.container ?? status?.quickSettings?.actor,
+    ].filter(Boolean);
+    for (const a of extra) {
+      if (isActorValid(a)) roots.push(a);
+    }
+    if (roots.length === 0) this._logger.log('[LG-DEBUG][topbar] no text roots found');
+    return roots;
   }
 
   private _hasOpenMenu(): boolean {
@@ -545,8 +530,15 @@ export class TopBarManager {
       if (glass.visible) glass.hide();
       return;
     }
-    if (this._startupReady) this._applyPanelClasses();
-    if (!glass.visible) glass.show();
+    // During startup, keep panel classes off until the clean activation pass applies them.
+    if (this._startupReady && this._panelClassesApplied) {
+      // no-op: class already applied once
+    } else if (this._startupReady) {
+      // First ready frame: show glass before applying transparent class.
+      if (!glass.visible) glass.show();
+      this._applyPanelClasses();
+    }
+    if (!glass.visible && this._startupReady) glass.show();
     glass.opacity = Math.round(panelBox.opacity * panel.opacity / 255);
 
     const [rawX, rawY] = panelBox.get_transformed_position();

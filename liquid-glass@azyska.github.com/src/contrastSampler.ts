@@ -37,7 +37,7 @@ export const AdaptiveContrastConfig = {
   samplePerElement: false,
   sampleIntervalMs: 200,
   lightTextColor: '#f2f2f2',
-  darkTextColor: '#1a1a1a',
+  darkTextColor: '#0f141c',
   // 'light'/'dark' name the text color to favour; 'auto' favours neither.
   preference: 'auto' as AdaptiveColorPreference,
   // When above 0, the preferred color is kept while its contrast ratio is
@@ -546,6 +546,8 @@ export class StageContrastSampler {
     return sum / weight;
   }
 
+  lastDebug = { luminance: null as number | null, chosen: null as string | null, bright: null as boolean | null, reason: 'init' };
+
   decideTextColor(luminance: number, config: typeof AdaptiveContrastConfig = AdaptiveContrastConfig): string | null {
     if (luminance === null || luminance === undefined)
       return null;
@@ -647,7 +649,9 @@ export class StageContrastSampler {
     if (this._lastIsBright !== null && this._lastIsBright !== isBright)
       this._lastSwitchAt = now;
     this._lastIsBright = isBright;
-    return isBright ? config.darkTextColor : config.lightTextColor;
+    const chosen = isBright ? config.darkTextColor : config.lightTextColor;
+    this.lastDebug = { luminance, chosen, bright: isBright, reason: 'ok' };
+    return chosen;
   }
 
   private _inSettleHold(now: number = GLib.get_monotonic_time()): boolean {

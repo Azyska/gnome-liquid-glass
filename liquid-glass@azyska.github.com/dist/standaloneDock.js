@@ -32,6 +32,7 @@ export class StandaloneDock {
     _shown = true;
     _hovered = false;
     _destroyed = false;
+    _overviewDashWasVisible = null;
 
     constructor(_path, _settings, _logger, _icons) {
         this._path = _path;
@@ -44,6 +45,7 @@ export class StandaloneDock {
         this._create();
         this._connectSettings();
         this._connectDesktopSignals();
+        this._hideOverviewDash();
         this._updatePositionAndSize();
         this._updateVisibility(true);
     }
@@ -75,6 +77,7 @@ export class StandaloneDock {
         }
         this._actorSignals = [];
         this._removePressureBarrier();
+        this._restoreOverviewDash();
         if (this._glass) {
             this._glass.cleanup();
             this._glass = null;
@@ -115,7 +118,7 @@ export class StandaloneDock {
 
     _iconSize() {
         try {
-            return Math.max(24, Math.min(96, this._settings.get_int('dock-icon-size')));
+            return Math.max(8, Math.min(96, this._settings.get_int('dock-icon-size')));
         }
         catch (_e) {
             return 48;
@@ -364,10 +367,15 @@ export class StandaloneDock {
     _monitorTick() {
         if (this._destroyed || !this._container || !isActorValid(this._container))
             return;
+        this._hideOverviewDash();
         const mode = this._mode();
         if (mode === 'always-visible') {
             this._showDock();
             this._stopMonitorLoop();
+            return;
+        }
+        if (Main.overview.visible) {
+            this._showDock();
             return;
         }
         const [px, py] = global.get_pointer();
@@ -488,10 +496,10 @@ export class StandaloneDock {
     } }
 
     _hideForOverview(_showing) {
-        if (this._mode() === 'always-visible')
-            return;
+        // Keep standalone dock as the single visible dock in overview.
+        this._hideOverviewDash();
         this._clearTimers();
-        this._hideDock();
+        this._showDock();
     }
 
     _showDock() {
@@ -568,6 +576,7 @@ export class StandaloneDock {
     _updateVisibility(immediate) {
         if (!this._container)
             return;
+        this._hideOverviewDash();
         const mode = this._mode();
         this._startMonitorLoopIfNeeded();
         if (mode === 'always-visible') {
@@ -575,8 +584,10 @@ export class StandaloneDock {
             this._showDock();
             return;
         }
+        // In standalone mode keep the same glass dock visible in overview to avoid
+        // showing GNOME's non-glass dash (and its different icon sizing/zoom).
         if (Main.overview.visible) {
-            this._hideDock();
+            this._showDock();
             return;
         }
         if (immediate) {
@@ -589,5 +600,34 @@ export class StandaloneDock {
             return;
         }
         // Let monitor loop decide.
+    }
+
+    _hideOverviewDash() {
+        try {
+            const dash = Main.overview?.dash;
+            if (!dash || !isActorValid(dash))
+                return;
+            if (this._overviewDashWasVisible === null)
+                this._overviewDashWasVisible = !!dash.visible;
+            dash.hide();
+            dash.set_height?.(0);
+            dash.set_opacity?.(0);
+            dash.set_style?.('opacity: 0; min-height: 0px; max-height: 0px; margin: 0; padding: 0;');
+        }
+        catch (_e) { }
+    }
+
+    _restoreOverviewDash() {
+        try {
+            const dash = Main.overview?.dash;
+            if (!dash || !isActorValid(dash))
+                return;
+            if (this._overviewDashWasVisible !== false)
+                dash.show();
+            dash.set_opacity?.(255);
+            dash.set_style?.('');
+            this._overviewDashWasVisible = null;
+        }
+        catch (_e) { }
     }
 }

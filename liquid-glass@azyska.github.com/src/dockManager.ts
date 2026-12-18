@@ -359,10 +359,15 @@ export class DashManager {
     let monitor = Main.layoutManager.monitors[monitorIndex] || Main.layoutManager.primaryMonitor;
 
     const edges = dockEdges(bounds, monitor);
-    bounds = this._stabilizeDockBounds(bounds, edges);
-    const refActor = this._findReferenceActor(this.targetActor);
-    if (refActor) bounds = balanceDockBounds(bounds, this._actorBounds(refActor), edges);
-    bounds = this._applyDockMargin(bounds, monitor, edges);
+    // When bounds already come from actual icon extents (standalone dock tight fit),
+    // skip reference-gap balancing which can over-trim one side and clip show-apps.
+    const useIconBounds = !!(this as any)._lastUsedIconBounds;
+    let stabilized = this._stabilizeDockBounds(bounds, edges);
+    if (!useIconBounds) {
+      const refActor = this._findReferenceActor(this.targetActor);
+      if (refActor) stabilized = balanceDockBounds(stabilized, this._actorBounds(refActor), edges);
+    }
+    bounds = this._applyDockMargin(stabilized, monitor, edges);
     const { baseW, baseH } = bounds;
 
     if (baseW <= 9 || baseH <= 9) {
@@ -382,6 +387,7 @@ export class DashManager {
   }
 
   private _liveSource: { actor: any, rawX: number, rawY: number } | null = null;
+  private _lastUsedIconBounds = false;
 
   private _readDockBounds(): DockBounds | null {
     if (!isActorValid(this.targetActor)) return null;
@@ -400,65 +406,110 @@ export class DashManager {
     let [absX, absY] = sourceActor.get_transformed_position();
     if (Number.isNaN(absX) || Number.isNaN(absY)) return null;
 
-    // Prefer tight icon-row bounds when dash-background is wider than actual icons
-    // (common on standalone dock), so glass follows icon extent instead of a wide box.
-    if (dashBg && sourceActor === dashBg) {
-      const iconBounds = this._readDockIconBounds(dashBg);
-      if (iconBounds) {
-        const iconArea = iconBounds.baseW * iconBounds.baseH;
-        const bgArea = baseW * baseH;
-        const muchWider = iconBounds.baseW > 0 && baseW > iconBounds.baseW * 1.08;
-        const muchTaller = iconBounds.baseH > 0 && baseH > iconBounds.baseH * 1.08;
-        if (iconArea > 0 && (muchWider || muchTaller || bgArea > iconArea * 1.2)) {
-          absX = iconBounds.absX;
-          absY = iconBounds.absY;
-          baseW = iconBounds.baseW;
-          baseH = iconBounds.baseH;
-        }
-      }
+    // Prefer tight icon-row bounds when dash/background box is wider than actual icons.
+    // This keeps glass hugging the real icon row (first icon .. show-apps) on standalone dock.
+    const iconScope = (this.targetActor as unknown as St.Widget);
+    const iconBounds = this._readDockIconBounds(iconScope);
+    this._lastUsedIconBounds = !!iconBounds;
+    if (iconBounds) {
+      absX = iconBounds.absX;
+      absY = iconBounds.absY;
+      baseW = iconBounds.baseW;
+      baseH = iconBounds.baseH;
     }
 
     // The uncorrected position, which _syncGlassGeometryLive() compares against.
-    this._liveSource = { actor: sourceActor, rawX: absX, rawY: absY };
+    // For icon-bounds mode use the target actor as live reference (stable container coords).
+    const liveActor = sourceActor;
+    let [liveX, liveY] = [absX, absY];
+    try {
+      const p = (liveActor as any).get_transformed_position?.();
+      if (Array.isArray(p) && Number.isFinite(p[0]) && Number.isFinite(p[1])) {
+        liveX = p[0];
+        liveY = p[1];
+      }
+    } catch (_e) {}
+    this._liveSource = { actor: liveActor, rawX: liveX, rawY: liveY };
     const bounds = { absX, absY, baseW, baseH };
+    // Icon bounds are already the intended visual extent; don't clip/shift them.
+    if (iconBounds) return bounds;
     return sourceActor === this.targetActor ? bounds : clipDockBounds(bounds, this._actorBounds(this.targetActor));
   }
 
   private _readDockIconBounds(scope: St.Widget): DockBounds | null {
     const nodes: any[] = [scope];
-    let minX = Infinity;
-    let minY = Infinity;
-    let maxX = -Infinity;
-    let maxY = -Infinity;
     const seen = new Set<any>();
+    const rects: Array<{x:number;y:number;w:number;h:number;prio:number}> = [];
+
+    const pushRect = (node: any, prio: number) => {
+      if (!node || !isActorValid(node)) return;
+      try {
+        if (!node.mapped || node.opacity <= 0 || !node.visible) return;
+      } catch (_e) { return; }
+      const [x, y] = node.get_transformed_position();
+      const [w, h] = node.get_transformed_size();
+      if (!Number.isFinite(x) || !Number.isFinite(y) || !Number.isFinite(w) || !Number.isFinite(h)) return;
+      if (w <= 8 || h <= 8) return;
+      // Ignore absurdly large containers; we want icon/show-apps tiles only.
+      if (w > 220 || h > 220) return;
+      rects.push({ x, y, w, h, prio });
+    };
 
     while (nodes.length > 0) {
       const node = nodes.shift();
       if (!node || seen.has(node)) continue;
       seen.add(node);
 
-      const isIconTile =
-        typeof node.has_style_class_name === 'function' &&
-        (node.has_style_class_name('overview-tile') ||
-          node.has_style_class_name('show-apps') ||
-          node.has_style_class_name('app-well-app') ||
-          node.has_style_class_name('dash-item-container'));
-
-      if (isIconTile && isActorValid(node) && node.mapped && node.opacity > 0) {
-        const [x, y] = node.get_transformed_position();
-        const [w, h] = node.get_transformed_size();
-        if (Number.isFinite(x) && Number.isFinite(y) && w > 1 && h > 1) {
-          minX = Math.min(minX, x);
-          minY = Math.min(minY, y);
-          maxX = Math.max(maxX, x + w);
-          maxY = Math.max(maxY, y + h);
+      let cls: string[] = [];
+      try {
+        if (typeof node.has_style_class_name === 'function') {
+          for (const c of ['show-apps', 'show-apps-icon', 'overview-tile', 'app-well-app']) {
+            if (node.has_style_class_name(c)) cls.push(c);
+          }
         }
+      } catch (_e) {}
+
+      if (cls.length > 0) {
+        // Prefer the actual show-apps/app icon button/tile; avoid wrappers.
+        const prio = cls.includes('show-apps') || cls.includes('show-apps-icon') ? 3
+          : (cls.includes('overview-tile') ? 2 : 1);
+        pushRect(node, prio);
       }
 
-      const children = typeof node.get_children === 'function' ? node.get_children() : [];
-      for (const child of children) nodes.push(child);
+      try {
+        const children = typeof node.get_children === 'function' ? node.get_children() : [];
+        for (const child of children) nodes.push(child);
+      } catch (_e) {}
     }
 
+    // Also include explicit showAppsButton from Dash actor inside this scope (standalone dock).
+    try {
+      const stack: any[] = [scope];
+      const seen2 = new Set<any>();
+      while (stack.length > 0) {
+        const n = stack.shift();
+        if (!n || seen2.has(n)) continue;
+        seen2.add(n);
+        const sab = (n as any)?.showAppsButton;
+        if (sab) pushRect(sab, 3);
+        const children = typeof n.get_children === 'function' ? n.get_children() : [];
+        for (const c of children) stack.push(c);
+      }
+    } catch (_e) {}
+
+    if (rects.length === 0) return null;
+
+    // If we found both wrappers and tiles, prefer higher-priority/smaller tile rects.
+    const hasTiles = rects.some(r => r.prio >= 2);
+    const filtered = hasTiles ? rects.filter(r => r.prio >= 2) : rects;
+
+    let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+    for (const r of filtered) {
+      minX = Math.min(minX, r.x);
+      minY = Math.min(minY, r.y);
+      maxX = Math.max(maxX, r.x + r.w);
+      maxY = Math.max(maxY, r.y + r.h);
+    }
     if (!Number.isFinite(minX) || !Number.isFinite(minY) || maxX <= minX || maxY <= minY) return null;
     return { absX: minX, absY: minY, baseW: maxX - minX, baseH: maxY - minY };
   }
@@ -519,6 +570,17 @@ export class DashManager {
       this._stableDeltaH = bounds.baseH - tH;
     }
 
+    // For icon-tight bounds, keep the measured icon-row bounds and only shift away from screen edge.
+    if (this._lastUsedIconBounds) {
+      let { absX: x, absY: y, baseW, baseH } = bounds;
+      const { minCenterDist, distBottomCenter, distTopCenter, distRightCenter } = edges;
+      if (minCenterDist === distBottomCenter) y = Math.min(y, monitor.y + monitor.height - marginValue - baseH);
+      else if (minCenterDist === distTopCenter) y = Math.max(y, monitor.y + marginValue);
+      else if (minCenterDist === distRightCenter) x = Math.min(x, monitor.x + monitor.width - marginValue - baseW);
+      else x = Math.max(x, monitor.x + marginValue);
+      return { absX: x, absY: y, baseW, baseH };
+    }
+
     let stableBaseW = tW + (this._stableDeltaW ?? 0);
     let stableBaseH = tH + (this._stableDeltaH ?? 0);
     return isMoving ? bounds : insetDockBounds(bounds, monitor, edges, marginValue, stableBaseW, stableBaseH);
@@ -552,12 +614,20 @@ export class DashManager {
     const { absX, absY, baseW, baseH } = bounds;
     const w = Math.max(1.0, baseW), h = Math.max(1.0, baseH);
     const isHorizontal = w >= h;
-    // Keep glass padding proportional to icon row/column thickness (avoid wide left/right on horizontal dock).
-    const expand = Math.max(0, this._glassExpand);
-    const thickness = isHorizontal ? h : w;
-    const basePad = Math.max(2, Math.min(10, Math.round(thickness * 0.08)));
-    const padX = isHorizontal ? Math.min(expand + basePad, basePad + 4) : (expand + basePad);
-    const padY = isHorizontal ? (expand + basePad) : Math.min(expand + basePad, basePad + 4);
+    // Uniform padding setting, with visual compensation for icon-tile vertical slack
+    // (running-dot area) so perceived gap is balanced on all sides.
+    const pad = Math.max(0, Math.min(32, this._glassExpand || 0));
+    let padX = pad;
+    let padY = pad;
+    if (isHorizontal) {
+      const verticalSlack = Math.max(0, Math.min(12, Math.round(h * 0.16)));
+      padY = Math.max(0, pad - verticalSlack);
+      padX = pad + Math.min(4, Math.round(verticalSlack / 2));
+    } else {
+      const horizontalSlack = Math.max(0, Math.min(12, Math.round(w * 0.16)));
+      padX = Math.max(0, pad - horizontalSlack);
+      padY = pad + Math.min(4, Math.round(horizontalSlack / 2));
+    }
     let bgW = Math.max(1.0, w + (SHADER_PADDING * 2) + (padX * 2));
     let bgH = Math.max(1.0, h + (SHADER_PADDING * 2) + (padY * 2));
     let bgX = absX - SHADER_PADDING - padX;

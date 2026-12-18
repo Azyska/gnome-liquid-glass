@@ -56,14 +56,14 @@ export function addDockPreferences(page, controls, window) {
     { title: 'Kanan', patch: { 'dock-position': 'right' } },
   ], '', false);
 
-  controls.number(dockGroup, 'Ukuran ikon (standalone)', ['dock-icon-size'], 24, 96, 2, 'px', { slider: true });
+  controls.number(dockGroup, 'Ukuran ikon (standalone)', ['dock-icon-size'], 8, 96, 1, 'px', { slider: true });
   controls.choice(dockGroup, 'Auto-hide (standalone)', [
     { title: 'Selalu tampil', patch: { 'dock-autohide-mode': 'always-visible' } },
     { title: 'Auto-hide', patch: { 'dock-autohide-mode': 'autohide' } },
     { title: 'Intellihide', patch: { 'dock-autohide-mode': 'intellihide' } },
   ], 'Menyembunyikan dock saat tidak dibutuhkan.', false);
 
-  controls.number(dockGroup, 'Perluasan kaca', ['dock-glass-expand'], 0, 50, 1, '', { slider: true });
+  controls.number(dockGroup, 'Padding kaca dock (seragam)', ['dock-glass-expand'], 0, 32, 1, 'px', { slider: true, subtitle: 'Nilai sama untuk kiri, kanan, atas, dan bawah.' });
   controls.number(dockGroup, 'Jarak tepi', ['dock-margin-bottom'], -5, 60, 1, '', { slider: true });
 
   const wave = controls.group(page, 'Gelombang Ikon Dock',
