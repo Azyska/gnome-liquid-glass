@@ -119,6 +119,14 @@ export class AdaptiveTextColor {
       .then(colors => {
         const batch = GLib.get_monotonic_time();
         for (const [actor, color] of colors) this._apply(actor, color, skip, batch);
+        // Fallback: if sampling failed/no result and nothing applied yet, avoid staying stuck on default white.
+        // For auto/unknown, prefer dark text as a safer default for bright wallpapers/sky (reported case).
+        if (colors.size === 0 && this._styled.size === 0) {
+          const pref = this._config.preference ?? 'auto';
+          const fallback = pref === 'light' ? this._config.lightTextColor : this._config.darkTextColor;
+          for (const actor of uniq) this._apply(actor, fallback, true, batch);
+          this._logger.log(`[LG-DEBUG][adaptive:${this._label}] fallback applied=${uniq.length} pref=${pref} color=${fallback}`);
+        }
         const dbg: any = (this._sampler as any).lastDebug ?? {};
         this._logger.log(`[LG-DEBUG][adaptive:${this._label}] luminance=${dbg.luminance ?? 'n/a'} chosen=${dbg.chosen ?? 'n/a'} bright=${dbg.bright ?? 'n/a'} targets=${uniq.length} applied=${colors.size} skip=${skip}`);
       })

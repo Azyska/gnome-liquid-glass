@@ -268,62 +268,110 @@ export class StandaloneDock {
         if (!monitor)
             return;
         const pos = this._position();
-        const margin = Math.max(0, this._settings.get_int('dock-margin-bottom') || 0);
+        const margin = Math.max(0, Number(this._settings.get_int('dock-margin-bottom') || 0));
         const vertical = pos !== 'bottom';
-        this._container.vertical = vertical;
-        this._container.clip_to_allocation = false;
-        this._container.x_expand = false;
-        this._container.y_expand = false;
         try {
-            this._dash.clip_to_allocation = false;
-            this._dash.x_expand = false;
-            this._dash.y_expand = false;
+            this._container.vertical = vertical;
         }
         catch (_e) { }
         try {
-            this._dash?.setIconSize?.(this._iconSize());
+            this._container.clip_to_allocation = false;
         }
         catch (_e) { }
-        // Give Dash an explicit max size so it lays out icons outside Overview.
-        const maxW = vertical ? Math.max(72, Math.round(monitor.width * 0.35)) : Math.max(200, Math.round(monitor.width * 0.9));
-        const maxH = vertical ? Math.max(200, Math.round(monitor.height * 0.9)) : Math.max(72, Math.round(monitor.height * 0.25));
         try {
-            this._dash?.setMaxSize?.(maxW, maxH);
+            this._container.x_expand = false;
         }
         catch (_e) { }
-        // Some GNOME versions expose width/height props for dash container.
         try {
-            if (vertical)
-                this._dash.height = maxH;
-            else
-                this._dash.width = maxW;
+            this._container.y_expand = false;
         }
         catch (_e) { }
-        // Keep icons natural (no shell icon plate/shadow styling from theme).
-        try {
-            this._dash?.add_style_class_name?.('liquid-glass-standalone-dock');
+        if (this._dash && isActorValid(this._dash)) {
+            try {
+                this._dash.clip_to_allocation = false;
+            }
+            catch (_e) { }
+            try {
+                this._dash.x_expand = false;
+            }
+            catch (_e) { }
+            try {
+                this._dash.y_expand = false;
+            }
+            catch (_e) { }
+            try {
+                this._dash?.setIconSize?.(this._iconSize());
+            }
+            catch (_e) { }
+            // Give Dash an explicit max size so it lays out icons outside Overview.
+            const maxW = vertical ? Math.max(72, Math.round(monitor.width * 0.35)) : Math.max(200, Math.round(monitor.width * 0.9));
+            const maxH = vertical ? Math.max(200, Math.round(monitor.height * 0.9)) : Math.max(72, Math.round(monitor.height * 0.25));
+            try {
+                this._dash?.setMaxSize?.(maxW, maxH);
+            }
+            catch (_e) { }
+            // Some GNOME versions expose width/height props for dash container.
+            try {
+                if (vertical)
+                    this._dash.height = maxH;
+                else
+                    this._dash.width = maxW;
+            }
+            catch (_e) { }
+            // Keep icons natural (no shell icon plate/shadow styling from theme).
+            try {
+                this._dash?.add_style_class_name?.('liquid-glass-standalone-dock');
+            }
+            catch (_e) { }
+            this._refreshDashIcons();
+            // Let the dash compute its preferred size. Keep padding tight/symmetric.
+            try {
+                this._container.set_style('padding: 4px;');
+            }
+            catch (_e) { }
+            let natW = 72;
+            let natH = 72;
+            try {
+                [, natW] = this._container.get_preferred_width(-1);
+            }
+            catch (_e) { }
+            try {
+                [, natH] = this._container.get_preferred_height(vertical ? maxH : -1);
+            }
+            catch (_e) { }
+            // Clamp to actual content width so background glass hugs icon row (no oversized side gaps).
+            const w = Math.max(72, Math.min(Math.ceil(natW || 72), maxW));
+            const h = Math.max(56, Math.min(Math.ceil(natH || 72), maxH));
+            let x = monitor.x + Math.round((monitor.width - w) / 2);
+            let y = monitor.y + monitor.height - h - margin;
+            if (pos === 'left') {
+                x = monitor.x + margin;
+                y = monitor.y + Math.round((monitor.height - h) / 2);
+            }
+            else if (pos === 'right') {
+                x = monitor.x + monitor.width - w - margin;
+                y = monitor.y + Math.round((monitor.height - h) / 2);
+            }
+            try {
+                this._container.set_position(x, y);
+            }
+            catch (_e) { }
+            try {
+                this._container.set_size(w, h);
+            }
+            catch (_e) { }
         }
-        catch (_e) { }
-        this._refreshDashIcons();
-        // Let the dash compute its preferred size. Keep padding tight/symmetric.
-        this._container.set_style('padding: 4px;');
-        const [, natW] = this._container.get_preferred_width(-1);
-        const [, natH] = this._container.get_preferred_height(vertical ? maxH : -1);
-        // Clamp to actual content width so background glass hugs icon row (no oversized side gaps).
-        const w = Math.max(72, Math.min(Math.ceil(natW || 72), maxW));
-        const h = Math.max(56, Math.min(Math.ceil(natH || 72), maxH));
-        let x = monitor.x + Math.round((monitor.width - w) / 2);
-        let y = monitor.y + monitor.height - h - margin;
-        if (pos === 'left') {
-            x = monitor.x + margin;
-            y = monitor.y + Math.round((monitor.height - h) / 2);
+        else {
+            // No dash yet; keep container minimally positioned to avoid layout exceptions.
+            try {
+                this._container.set_position(monitor.x, monitor.y + monitor.height - 80);
+            }
+            catch (_e) { }
+            try {
+                this._container.set_size(72, 56);
+            }
+            catch (_e) { }
         }
-        else if (pos === 'right') {
-            x = monitor.x + monitor.width - w - margin;
-            y = monitor.y + Math.round((monitor.height - h) / 2);
-        }
-        this._container.set_position(x, y);
-        this._container.set_size(w, h);
         this._installPressureBarrier();
         this._updateVisibility(false);
     }
