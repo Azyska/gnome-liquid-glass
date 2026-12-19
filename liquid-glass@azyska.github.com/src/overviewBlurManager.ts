@@ -7,6 +7,17 @@ import Shell from 'gi://Shell';
 import { isActorValid } from './actors/lifecycle.js';
 import type { Logger } from './logger.js';
 
+function clamp(v: number, min: number, max: number): number {
+  return Math.min(max, Math.max(min, v));
+}
+
+function hexToRgb(hex: string): [number, number, number] {
+  const m = /^#?([0-9a-fA-F]{6})$/.exec((hex || '').trim());
+  if (!m) return [255, 255, 255];
+  const n = parseInt(m[1], 16);
+  return [(n >> 16) & 255, (n >> 8) & 255, n & 255];
+}
+
 // Blurs the current wallpaper behind GNOME Shell Overview.
 // Safety/perf rules:
 // - Never touch Main.overview state (no show/hide) and never modify Shell-owned actors.
@@ -31,6 +42,13 @@ export class OverviewBlurManager {
     watch('overview-blur-enabled');
     watch('overview-blur-sigma');
     watch('overview-blur-brightness');
+    // Match top bar material settings so Overview glass stays consistent.
+    watch('top-bar-blur-radius');
+    watch('top-bar-tint-color');
+    watch('top-bar-tint-strength');
+    watch('top-bar-brightness');
+    watch('top-bar-contrast');
+    watch('top-bar-saturation');
 
     // Visibility only; no rebuild here (rebuild is deferred/lazy).
     try { this._overviewSignals.push(Main.overview.connect('showing', () => this._onShowing())); } catch (_e) {}
@@ -60,11 +78,10 @@ export class OverviewBlurManager {
       this._disconnectBg();
       return;
     }
-    // Keep current overview state untouched; rebuild lazily when needed.
+    // Rebuild so top-bar material / blur settings stay in sync.
+    this._markDirty();
     if ((Main.overview as any).visible) {
-      this._scheduleBuildAndShow();
-    } else {
-      this._markDirty();
+      this._scheduleBuildAndShow(true);
     }
   }
 
@@ -155,18 +172,24 @@ export class OverviewBlurManager {
       if (!isActorValid(actor)) continue;
       try {
         actor.reactive = false;
-        actor.opacity = 255;
         const effect = (actor as any).get_effect?.('liquid-glass-overview-blur');
-        if (effect) (effect as any).enabled = active;
-        if (active) {
-          // Keep blur actor behind overview content but visible.
-          const parent = actor.get_parent?.();
-          if (parent) {
-            try { parent.set_child_at_index?.(actor, 0); } catch (_e) {}
+        if (effect) {
+          (effect as any).enabled = active;
+          actor.opacity = 255;
+          if (active) {
+            // Keep blur actor behind overview content but visible.
+            const parent = actor.get_parent?.();
+            if (parent) {
+              try { parent.set_child_at_index?.(actor, 0); } catch (_e) {}
+            }
+            actor.show();
+          } else {
+            actor.hide();
           }
-          actor.show();
         } else {
-          actor.hide();
+          // Tint overlay (no blur effect): keep above blur clone, below overview content.
+          if (active) actor.show();
+          else actor.hide();
         }
       } catch (_e) {}
     }
@@ -186,8 +209,15 @@ export class OverviewBlurManager {
     this._ensureBgManager();
     if (!this._settings.get_boolean('overview-blur-enabled')) return;
 
-    const sigma = Math.min(24, Math.max(0, this._settings.get_int('overview-blur-sigma')));
-    const brightness = Math.min(1, Math.max(0, this._settings.get_double('overview-blur-brightness')));
+    // Use same material settings as top bar for consistency (no hardcoded dark overlay).
+    const sigma = clamp(this._settings.get_int('top-bar-blur-radius'), 0, 24);
+    const brightness = clamp(this._settings.get_double('top-bar-brightness'), 0, 1);
+    const tintStrength = clamp(this._settings.get_double('top-bar-tint-strength'), 0, 1);
+    const [tr, tg, tb] = hexToRgb(this._settings.get_string('top-bar-tint-color'));
+    // Read to keep parity with top bar material controls (Shell.BlurEffect has no contrast/saturation).
+    void this._settings.get_double('top-bar-contrast');
+    void this._settings.get_double('top-bar-saturation');
+
     const parent = this._overviewBackgroundParent();
     if (!parent) return;
 
@@ -212,6 +242,24 @@ export class OverviewBlurManager {
           }
         } catch (_e) {}
         this._actors.push(actor);
+
+        // Optional light tint layer using same top-bar tint settings (no dark dim overlay).
+        if (tintStrength > 0.001) {
+          const tint = new Clutter.Actor({
+            x: monitor.x,
+            y: monitor.y,
+            width: monitor.width,
+            height: monitor.height,
+            reactive: false,
+            opacity: Math.round(clamp(tintStrength, 0, 0.35) * 255),
+          });
+          try {
+            (tint as any).set_background_color?.(new (Clutter as any).Color({ red: tr, green: tg, blue: tb, alpha: 255 }));
+          } catch (_e) {}
+          tint.hide();
+          parent.insert_child_above(tint, actor);
+          this._actors.push(tint);
+        }
       } catch (_e) {
         try { actor.destroy(); } catch (_e2) {}
       }
@@ -256,8 +304,8 @@ export class OverviewBlurManager {
         clone.hide();
 
         const effect = new Shell.BlurEffect({
-          radius: Math.min(24, Math.max(0, sigma)),
-          brightness: Math.min(1, Math.max(0, brightness)),
+          radius: clamp(sigma, 0, 24),
+          brightness: clamp(brightness, 0, 1),
           mode: Shell.BlurMode.ACTOR,
         });
         (effect as any).enabled = false;
@@ -268,15 +316,14 @@ export class OverviewBlurManager {
       this._logger.warn(`[Liquid Glass] Overview blur clone failed: ${_e}`);
     }
 
-    // Fallback: dim layer only (no blur), still behind overview content.
+    // Fallback: transparent placeholder only (no dark dim layer).
     try {
       const fallback = new Clutter.Actor({
         x: monitor.x, y: monitor.y, width: monitor.width, height: monitor.height,
         reactive: false,
-        opacity: 200,
+        opacity: 0,
       });
       fallback.hide();
-      try { (fallback as any).set_background_color?.(new (Clutter as any).Color({ red: 24, green: 24, blue: 28, alpha: 255 })); } catch (_e) {}
       return fallback;
     } catch (_e) {
       this._logger.warn(`[Liquid Glass] Overview blur fallback failed: ${_e}`);
