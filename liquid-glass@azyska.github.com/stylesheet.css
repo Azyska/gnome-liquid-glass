@@ -190,23 +190,7 @@
     color: rgba(0, 0, 0, 0.87) !important;
 }
 
-/* Top bar: locked Light Glass look (consistent across desktop/widgets/overview). */
-#panel.liquid-glass-topbar,
-#panel.liquid-glass-topbar:overview,
-#panel.liquid-glass-topbar.unlock-screen,
-#panel.liquid-glass-topbar.login-screen,
-#panel.liquid-glass-topbar:active {
-    background-color: rgba(255, 255, 255, 0.35) !important;
-    background-image: none !important;
-    border: none !important;
-    border-bottom: 1px solid rgba(255, 255, 255, 0.45) !important;
-    box-shadow: none !important;
-    text-shadow: none !important;
-    /* Prevent theme transitions from animating panel to dark/gray states. */
-    transition-duration: 0ms !important;
-}
-
-/* Keep blur visible under interactive button states (no opaque theme fill, no transparent hole). */
+/* Top bar: keep blur visible under interactive button states (no opaque theme fill, no transparent hole). */
 .liquid-glass-topbar .panel-button,
 .liquid-glass-topbar .panel-button:hover,
 .liquid-glass-topbar .panel-button:active,
@@ -234,32 +218,28 @@
     text-shadow: none !important;
 }
 
-/* Fixed dark text/icons for locked Light Glass top bar. */
-#panel.liquid-glass-topbar,
-#panel.liquid-glass-topbar .panel-button,
-#panel.liquid-glass-topbar .panel-button StLabel,
-#panel.liquid-glass-topbar .panel-button StIcon,
-#panel.liquid-glass-topbar .system-status-icon,
-#panel.liquid-glass-topbar .app-menu-icon,
-#panel.liquid-glass-topbar .popup-menu-arrow,
-#panel.liquid-glass-topbar .clock,
-#panel.liquid-glass-topbar StLabel,
-#panel.liquid-glass-topbar StIcon,
+/* Adaptive text colors on top bar (inline style is primary; classes act as fallback/selector hook). */
 #panel.liquid-glass-topbar .liquid-glass-text-dark,
 #panel.liquid-glass-topbar .liquid-glass-text-dark StLabel,
 #panel.liquid-glass-topbar .liquid-glass-text-dark StIcon,
 #panel.liquid-glass-topbar .panel-button.liquid-glass-text-dark,
 #panel.liquid-glass-topbar .panel-button.liquid-glass-text-dark StLabel,
-#panel.liquid-glass-topbar .panel-button.liquid-glass-text-dark StIcon,
+#panel.liquid-glass-topbar .panel-button.liquid-glass-text-dark StIcon {
+    color: rgba(15, 20, 28, 0.94) !important;
+    -st-icon-style: symbolic;
+    -st-icon-foreground-color: rgba(15, 20, 28, 0.94) !important;
+    text-shadow: none !important;
+}
+
 #panel.liquid-glass-topbar .liquid-glass-text-light,
 #panel.liquid-glass-topbar .liquid-glass-text-light StLabel,
 #panel.liquid-glass-topbar .liquid-glass-text-light StIcon,
 #panel.liquid-glass-topbar .panel-button.liquid-glass-text-light,
 #panel.liquid-glass-topbar .panel-button.liquid-glass-text-light StLabel,
 #panel.liquid-glass-topbar .panel-button.liquid-glass-text-light StIcon {
-    color: #1d1d1f !important;
+    color: rgba(242, 242, 242, 0.96) !important;
     -st-icon-style: symbolic;
-    -st-icon-foreground-color: rgba(29, 29, 31, 0.90) !important;
+    -st-icon-foreground-color: rgba(242, 242, 242, 0.96) !important;
     text-shadow: none !important;
 }
 

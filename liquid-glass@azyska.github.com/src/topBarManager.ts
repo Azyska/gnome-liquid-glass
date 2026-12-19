@@ -60,8 +60,6 @@ export class TopBarManager {
   // Menus are scanned periodically instead of walked on every frame.
   private _menus = new Set<any>();
   private _menuScanFrames = 0;
-  // Locked Light Glass mode: fixed panel material + fixed dark text.
-  private _fixedLightGlass = true;
 
   constructor(private _path: string, private _settings: Gio.Settings, private _logger: Logger) {
     this._text = new AdaptiveTextColor(() => this._textRoots(), () => (this._glass ? [this._glass] : []),
@@ -140,7 +138,7 @@ export class TopBarManager {
       this._sync(); // shows glass first
       this._applyPanelClasses(); // then make panel transparent once
       this._applyMaterial(); // lock light glass material before first visible frame settles
-      this._syncText();
+      this._text.update();
       return GLib.SOURCE_REMOVE;
     });
   }
@@ -339,7 +337,7 @@ export class TopBarManager {
             this._layoutDeferred = true;
             this._scheduleMenuResume(250);
           }
-          this._syncText();
+          this._text.update();
         });
         this._menuSignalIds.push({ obj: menu, id, destroyId: this._destroyWatchIds.get(menu) });
       } catch (_e) {
@@ -412,16 +410,16 @@ export class TopBarManager {
   private _applyMaterial(): void {
     const glass = this._glass;
     if (!glass) return;
-    // Locked Light Glass: keep top bar appearance consistent in all states (desktop/widgets/overview).
-    glass.setTintColor(1, 1, 1);
-    glass.setTintStrength(0.35);
+    glass.setTintColor(...hexToColorArray(this._settings.get_string(this._key('tint-color'))));
+    glass.setTintStrength(this._settings.get_double(this._key('tint-strength')));
     glass.setBlurRadius(this._settings.get_int(this._key('blur-radius')));
     glass.setCornerRadius(this._settings.get_double(this._key('corner-radius')));
-    glass.setBrightness(1.0);
-    glass.setContrast(1.0);
-    glass.setSaturation(1.0);
-    // Fixed look: no dynamic adaptive recolor based on backdrop.
+    glass.setBrightness(this._settings.get_double(this._key('brightness')));
+    glass.setContrast(this._settings.get_double(this._key('contrast')));
+    glass.setSaturation(this._settings.get_double(this._key('saturation')));
+    // Material changes can affect perceived luminance; refresh adaptive text sampling.
     this._text.invalidate();
+    if (this._startupReady) this._text.update();
   }
 
   private _insets(kind: 'margin' | 'padding'): Insets {
@@ -501,7 +499,7 @@ export class TopBarManager {
         this._menuPressActive = true;
         this._layoutDeferred = true;
         this._scheduleMenuResume(1500);
-        this._syncText();
+        this._text.update();
       }
       let handled: boolean = Clutter.EVENT_PROPAGATE as unknown as boolean;
       try {
@@ -684,8 +682,6 @@ export class TopBarManager {
           this._setChildStyle(target, `height: ${baseHeight}px; margin-top: ${top}px; margin-bottom: ${bottom}px;`);
         }
       }
-      // Re-apply fixed dark text after layout/style rewrites (new children or theme changes).
-      this._syncText();
     } finally {
       this._applyingLayout = false;
     }
@@ -712,49 +708,17 @@ export class TopBarManager {
   }
 
   private _syncText(): void {
-    // Locked Light Glass: keep text/icons consistently dark for readability on fixed light panel.
-    this._text.stop();
-    const dark = 'rgba(29, 29, 31, 0.90)';
-    const roots = this._textRoots();
-    for (const root of roots) this._applyFixedTextColor(root, dark);
-  }
-
-  private _applyFixedTextColor(actor: Clutter.Actor, color: string): void {
-    if (!(actor instanceof St.Widget) || !isActorValid(actor)) return;
-    // Apply to root and descendants commonly used by panel.
-    const applyOne = (node: any) => {
-      if (!(node instanceof St.Widget) || !isActorValid(node)) return;
-      try {
-        node.remove_style_class_name('liquid-glass-text-light');
-        node.add_style_class_name('liquid-glass-text-dark');
-        const own = (node.get_style() ?? '').trim().replace(/;$/, '');
-        const prefix = own && !own.includes('liquid-glass-fixed-text')
-          ? ''
-          : '';
-        // Avoid duplicating our own fixed style; keep existing inline style if present and append once.
-        const existing = node.get_style() ?? '';
-        if (!existing.includes('-st-icon-foreground-color: rgba(29, 29, 31, 0.90)')) {
-          const base = existing.trim().replace(/;$/, '');
-          const next = `${base ? `${base}; ` : ''}color: ${color} !important; -st-icon-style: symbolic; -st-icon-foreground-color: ${color} !important;`;
-          node.set_style(next);
-        } else {
-          // Normalize to requested exact color if a previous value exists.
-          const normalized = existing
-            .replace(/color:\s*rgba\([^)]+\)\s*!important/g, `color: ${color} !important`)
-            .replace(/-st-icon-foreground-color:\s*rgba\([^)]+\)\s*!important/g, `-st-icon-foreground-color: ${color} !important`);
-          if (normalized !== existing) node.set_style(normalized);
-        }
-      } catch (_e) {}
-    };
-
-    const walk = (node: any) => {
-      if (!node) return;
-      applyOne(node);
-      let children: any[] = [];
-      try { children = node.get_children?.() ?? []; } catch (_e) { children = []; }
-      for (const child of children) walk(child);
-    };
-    walk(actor);
+    if (!this._settings.get_boolean(this._key('enable-adaptive-text-color'))) {
+      this._text.clear();
+      return;
+    }
+    // Run even when top-bar glass style is "off" (no glass actor) so panel text remains adaptive.
+    // Keep top-bar text readable on changing wallpapers while staying cheap on iGPU:
+    // sample boxes (not every glyph), moderate interval, and reuse existing sampler throttling.
+    this._text.start(this._settings.get_int(this._key('sample-interval-ms')),
+      sanitizeColorPreference(this._settings.get_string(this._key('adaptive-text-preference'))));
+    // start() already triggers an immediate update; keep an explicit update too.
+    this._text.update();
   }
 
   private _textRoots(): Clutter.Actor[] {
