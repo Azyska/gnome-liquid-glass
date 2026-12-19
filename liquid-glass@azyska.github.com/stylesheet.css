@@ -4,10 +4,7 @@
     background-color: transparent !important;
     box-shadow: none !important;
     background-image: none !important;
-
-    /* The open and close animations are driven from JavaScript. */
-    transition: none !important;
-    transition-duration: 0ms !important;
+    /* Keep the theme's transitions: killing them makes menu open/close snap. */
 }
 
 .liquid-glass-transparent {
@@ -71,12 +68,11 @@
     box-shadow: none !important;
 }
 
-/* Calendar menu: the calendar sits on a translucent rounded card. */
+/* Calendar menu: the calendar sits on a translucent rounded card. Geometry is
+   left to the theme so opening the menu does not resize/jump the header. */
 .liquid-glass-menu-root .calendar {
     background-color: rgba(255, 255, 255, 0.3) !important;
     border-radius: 24px !important;
-    padding: 12px !important;
-    margin: 4px !important;
 }
 
 .liquid-glass-menu-root StButton,
@@ -194,7 +190,23 @@
     color: rgba(0, 0, 0, 0.87) !important;
 }
 
-/* Top bar: keep blur visible under interactive button states (no opaque theme fill, no transparent hole). */
+/* Top bar: locked Light Glass look (consistent across desktop/widgets/overview). */
+#panel.liquid-glass-topbar,
+#panel.liquid-glass-topbar:overview,
+#panel.liquid-glass-topbar.unlock-screen,
+#panel.liquid-glass-topbar.login-screen,
+#panel.liquid-glass-topbar:active {
+    background-color: rgba(255, 255, 255, 0.35) !important;
+    background-image: none !important;
+    border: none !important;
+    border-bottom: 1px solid rgba(255, 255, 255, 0.45) !important;
+    box-shadow: none !important;
+    text-shadow: none !important;
+    /* Prevent theme transitions from animating panel to dark/gray states. */
+    transition-duration: 0ms !important;
+}
+
+/* Keep blur visible under interactive button states (no opaque theme fill, no transparent hole). */
 .liquid-glass-topbar .panel-button,
 .liquid-glass-topbar .panel-button:hover,
 .liquid-glass-topbar .panel-button:active,
@@ -217,58 +229,211 @@
     box-shadow: none !important;
     border: none !important;
     border-color: transparent !important;
-    transition: none !important;
+    border-width: 0 !important;
+    border-style: none !important;
     text-shadow: none !important;
 }
 
-/* Keep button states visually stable (prevents left/right indicator flicker on hover/active). */
-.liquid-glass-topbar .panel-button:hover,
-.liquid-glass-topbar .panel-button:active,
-.liquid-glass-topbar .panel-button:overview,
-.liquid-glass-topbar .panel-button:focus,
-.liquid-glass-topbar .panel-button:checked,
-#panel.liquid-glass-topbar .panel-button:hover,
-#panel.liquid-glass-topbar .panel-button:active,
-#panel.liquid-glass-topbar .panel-button:overview,
-#panel.liquid-glass-topbar .panel-button:focus,
-#panel.liquid-glass-topbar .panel-button:checked {
-    background-color: transparent !important;
-    background-image: none !important;
-    box-shadow: none !important;
-    border: none !important;
-}
-
-/* When panel menus are open, avoid theme dimming/opaque fills from making blur blink. */
-#panel.liquid-glass-topbar .panel-button .clock,
-#panel.liquid-glass-topbar .panel-button {
-    -natural-hpadding: 12px;
-    -minimum-hpadding: 6px;
-}
-
-/* Adaptive text colors on top bar (inline style is primary; classes act as fallback/selector hook). */
+/* Fixed dark text/icons for locked Light Glass top bar. */
+#panel.liquid-glass-topbar,
+#panel.liquid-glass-topbar .panel-button,
+#panel.liquid-glass-topbar .panel-button StLabel,
+#panel.liquid-glass-topbar .panel-button StIcon,
+#panel.liquid-glass-topbar .system-status-icon,
+#panel.liquid-glass-topbar .app-menu-icon,
+#panel.liquid-glass-topbar .popup-menu-arrow,
+#panel.liquid-glass-topbar .clock,
+#panel.liquid-glass-topbar StLabel,
+#panel.liquid-glass-topbar StIcon,
 #panel.liquid-glass-topbar .liquid-glass-text-dark,
 #panel.liquid-glass-topbar .liquid-glass-text-dark StLabel,
 #panel.liquid-glass-topbar .liquid-glass-text-dark StIcon,
 #panel.liquid-glass-topbar .panel-button.liquid-glass-text-dark,
 #panel.liquid-glass-topbar .panel-button.liquid-glass-text-dark StLabel,
-#panel.liquid-glass-topbar .panel-button.liquid-glass-text-dark StIcon {
-    color: rgba(15, 20, 28, 0.94) !important;
-    -st-icon-style: symbolic;
-    -st-icon-foreground-color: rgba(15, 20, 28, 0.94) !important;
-    text-shadow: none !important;
-}
-
+#panel.liquid-glass-topbar .panel-button.liquid-glass-text-dark StIcon,
 #panel.liquid-glass-topbar .liquid-glass-text-light,
 #panel.liquid-glass-topbar .liquid-glass-text-light StLabel,
 #panel.liquid-glass-topbar .liquid-glass-text-light StIcon,
 #panel.liquid-glass-topbar .panel-button.liquid-glass-text-light,
 #panel.liquid-glass-topbar .panel-button.liquid-glass-text-light StLabel,
 #panel.liquid-glass-topbar .panel-button.liquid-glass-text-light StIcon {
-    color: rgba(242, 242, 242, 0.96) !important;
+    color: #1d1d1f !important;
     -st-icon-style: symbolic;
-    -st-icon-foreground-color: rgba(242, 242, 242, 0.96) !important;
+    -st-icon-foreground-color: rgba(29, 29, 31, 0.90) !important;
     text-shadow: none !important;
 }
+
+/* Overview: let the blurred wallpaper (OverviewBlurManager) show through.
+   Keep transparent so there is no white flash before blur actor is visible. */
+#overview,
+#overviewGroup {
+    background-color: transparent;
+    background-image: none;
+    box-shadow: none;
+}
+
+/* Only clear solid backdrops inside overview; do NOT hide overview content/controls. */
+.overview-controls,
+.controls-manager,
+.apps-scroll-view,
+.apps-scroll-view StScrollView,
+.apps-scroll-view .fade {
+    background-color: transparent;
+    background-image: none;
+    box-shadow: none;
+}
+
+/* Overview search bar: light-glass look (CSS only, no per-box blur). */
+#overview .search-entry,
+.search-entry {
+    background-color: rgba(255, 255, 255, 0.35) !important;
+    border: 1px solid rgba(255, 255, 255, 0.55) !important;
+    border-radius: 20px !important;
+    box-shadow: 0 4px 16px rgba(0, 0, 0, 0.10) !important;
+    color: #1d1d1f !important;
+    caret-color: #1d1d1f !important;
+    selection-background-color: rgba(29, 29, 31, 0.18);
+    selected-color: #1d1d1f;
+    padding: 8px 14px !important;
+}
+
+#overview .search-entry:hover,
+#overview .search-entry:focus,
+.search-entry:hover,
+.search-entry:focus {
+    background-color: rgba(255, 255, 255, 0.48) !important;
+    border-color: rgba(255, 255, 255, 0.55) !important;
+    box-shadow: 0 6px 18px rgba(0, 0, 0, 0.12) !important;
+}
+
+#overview .search-entry StLabel.hint-text,
+.search-entry StLabel.hint-text {
+    color: rgba(29, 29, 31, 0.55) !important;
+}
+
+#overview .search-entry .search-entry-icon,
+.search-entry .search-entry-icon {
+    color: rgba(29, 29, 31, 0.75) !important;
+    icon-shadow: none !important;
+}
+
+/* Overview app containers: keep app grid transparent to avoid layered boxes/lines. */
+#overview .app-display,
+#overview .apps-scroll-view,
+#overview .all-apps {
+    background-color: transparent;
+    background-image: none;
+    border: none;
+    border-radius: 0;
+    box-shadow: none;
+}
+
+/* One big glass container for the app grid (inside scroll view), not per-icon. */
+#overview .app-display .icon-grid,
+#overview .all-apps .icon-grid {
+    background-color: rgba(255, 255, 255, 0.35);
+    border: 1px solid rgba(255, 255, 255, 0.55);
+    border-radius: 32px;
+    padding: 28px 36px;
+    box-shadow: 0 12px 32px rgba(0, 0, 0, 0.12);
+}
+
+/* Keep other inner grid/tile containers transparent to avoid layered boxes. */
+#overview .app-folder-dialog .icon-grid,
+#overview .app-display .overview-tile {
+    background-color: transparent;
+    background-image: none;
+    border: none;
+    box-shadow: none;
+}
+
+/* App tiles: clean/plain icons (glass is on the big container). */
+#overview .app-display .overview-tile .overview-icon,
+#overview .all-apps .overview-tile .overview-icon,
+#overview .app-well-app .overview-icon,
+#overview .overview-tile .overview-icon {
+    background-color: transparent;
+    background-image: none;
+    border: none;
+    border-radius: 18px;
+    box-shadow: none;
+}
+
+/* Subtle soft highlight only on interaction. */
+#overview .app-display .overview-tile:hover .overview-icon,
+#overview .app-display .overview-tile:focus .overview-icon,
+#overview .app-display .overview-tile:selected .overview-icon,
+#overview .all-apps .overview-tile:hover .overview-icon,
+#overview .all-apps .overview-tile:focus .overview-icon,
+#overview .all-apps .overview-tile:selected .overview-icon,
+#overview .app-well-app:hover .overview-icon,
+#overview .app-well-app:focus .overview-icon,
+#overview .app-well-app:selected .overview-icon,
+#overview .overview-tile:hover .overview-icon,
+#overview .overview-tile:focus .overview-icon,
+#overview .overview-tile:selected .overview-icon {
+    background-color: rgba(255, 255, 255, 0.35);
+    border: none;
+    box-shadow: none;
+}
+
+/* Dark labels/icons for readability on light glass. */
+#overview .overview-tile .overview-icon StLabel,
+#overview .app-well-app .overview-icon StLabel,
+#overview .app-folder .overview-icon StLabel,
+#overview .app-folder-dialog StLabel,
+#overview .app-display StLabel,
+#overview .all-apps StLabel {
+    color: rgba(29, 29, 31, 0.85);
+    text-shadow: none !important;
+}
+
+#overview .overview-tile .overview-icon StIcon,
+#overview .app-well-app .overview-icon StIcon,
+#overview .app-folder .overview-icon StIcon {
+    icon-shadow: none !important;
+}
+
+/* Remove default dark outer frame around app folders. */
+#overview .app-folder,
+#overview .app-folder .overview-tile {
+    background-color: transparent !important;
+    background-image: none !important;
+    border: none !important;
+    box-shadow: none !important;
+}
+
+/* Opened folder popup gets the light liquid-glass panel. */
+#overview .app-folder-dialog {
+    background-color: rgba(255, 255, 255, 0.35);
+    border: 1px solid rgba(255, 255, 255, 0.55);
+    border-radius: 28px;
+    box-shadow: 0 8px 24px rgba(0, 0, 0, 0.12);
+    color: rgba(29, 29, 31, 0.85);
+}
+
+/* App folders: apply light glass only to the folder icon itself. */
+#overview .app-folder,
+#overview .app-folder .overview-icon,
+#overview .app-folder-dialog {
+    color: rgba(29, 29, 31, 0.85);
+}
+
+#overview .app-folder .overview-icon {
+    background-color: rgba(255, 255, 255, 0.32) !important;
+    border: 1px solid rgba(255, 255, 255, 0.50) !important;
+    border-radius: 22px !important;
+    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.10) !important;
+}
+
+#overview .app-folder:hover .overview-icon,
+#overview .app-folder:focus .overview-icon,
+#overview .app-folder:active .overview-icon,
+#overview .app-folder:checked .overview-icon {
+    background-color: rgba(255, 255, 255, 0.48) !important;
+    border-color: rgba(255, 255, 255, 0.55) !important;
+}
+
 
 /* Desktop widgets. The card's glass is drawn behind it; the colours here are
    the starting point that automatic text contrast adjusts. */

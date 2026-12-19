@@ -21,8 +21,10 @@ export class AdaptiveTextColor {
     _sampler = new StageContrastSampler();
     _config = { ...AdaptiveContrastConfig, enabled: true, samplePerElement: false };
     _timerId = 0;
+    _queuedUpdate = 0;
     _inFlight = false;
     _first = true;
+    _paused = false;
     // colorFor() calls still measuring; the periodic measurement waits for them.
     _pending = 0;
     // Each colored actor's own inline style, put back by clear().
@@ -47,6 +49,7 @@ export class AdaptiveTextColor {
         this.stop();
         this._first = true;
         this._sampler.reset();
+        this._syncPauseState();
         this.update();
         this._timerId = GLib.timeout_add(GLib.PRIORITY_DEFAULT, Math.max(100, intervalMs), () => {
             this.update();
@@ -59,6 +62,36 @@ export class AdaptiveTextColor {
             GLib.Source.remove(this._timerId);
             this._timerId = 0;
         }
+        if (this._queuedUpdate) {
+            GLib.Source.remove(this._queuedUpdate);
+            this._queuedUpdate = 0;
+        }
+        // No style writes may outlive a stopped adaptive-color instance.
+        for (const actor of this._styled.keys())
+            adaptiveColorTweener.cancel(actor);
+        this._paused = false;
+    }
+
+    /**
+     * Applies the current `paused` callback immediately. A pause cancels active
+     * tweens (so a menu click cannot be followed by per-frame set_style calls);
+     * a resume rewrites each actor's final color once.
+     */
+    _syncPauseState() {
+        const paused = !!this._options.paused?.();
+        if (paused === this._paused)
+            return;
+        this._paused = paused;
+        if (paused) {
+            for (const actor of this._styled.keys())
+                adaptiveColorTweener.cancel(actor);
+            return;
+        }
+        const batch = GLib.get_monotonic_time();
+        // _apply() already skips actors whose final style is still in place, so the
+        // resume writes only what a cancelled tween actually left incomplete.
+        for (const [actor, entry] of this._styled)
+            this._apply(actor, entry.color, true, batch);
     }
 
     // Measures again at the next update, for a surface whose content changed.
@@ -77,7 +110,8 @@ export class AdaptiveTextColor {
     }
 
     update() {
-        if (this._pending > 0 || this._options.held?.())
+        this._syncPauseState();
+        if (this._pending > 0 || this._options.held?.() || this._paused)
             return;
         if (this._inFlight) {
             // Don't block forever on overlapping timer/update calls; queue one retry.
@@ -108,7 +142,6 @@ export class AdaptiveTextColor {
             uniq.push(t);
         }
         if (uniq.length === 0) {
-            this._logger.log(`[LG-DEBUG][adaptive:${this._label}] no targets (roots=${this._roots().length})`);
             return;
         }
         this._inFlight = true;
@@ -117,6 +150,9 @@ export class AdaptiveTextColor {
         const glasses = () => this._glasses().filter(g => g.mapped);
         this._sampler.chooseColorsForActors(uniq, this._config, null, () => glasses().reduce((sum, g) => sum + (g.paintCount ?? NaN), 0), glasses)
             .then(colors => {
+            this._syncPauseState();
+            if (this._paused)
+                return;
             const batch = GLib.get_monotonic_time();
             for (const [actor, color] of colors)
                 this._apply(actor, color, skip, batch);
@@ -127,10 +163,7 @@ export class AdaptiveTextColor {
                 const fallback = pref === 'light' ? this._config.lightTextColor : this._config.darkTextColor;
                 for (const actor of uniq)
                     this._apply(actor, fallback, true, batch);
-                this._logger.log(`[LG-DEBUG][adaptive:${this._label}] fallback applied=${uniq.length} pref=${pref} color=${fallback}`);
             }
-            const dbg = this._sampler.lastDebug ?? {};
-            this._logger.log(`[LG-DEBUG][adaptive:${this._label}] luminance=${dbg.luminance ?? 'n/a'} chosen=${dbg.chosen ?? 'n/a'} bright=${dbg.bright ?? 'n/a'} targets=${uniq.length} applied=${colors.size} skip=${skip}`);
         })
             .catch(e => this._logger.error(`[Liquid Glass] ${this._label} text color update failed: ${e}`))
             .finally(() => { this._inFlight = false; });
@@ -143,10 +176,14 @@ export class AdaptiveTextColor {
     colorFor(rect) {
         if (!this._timerId)
             return;
+        this._syncPauseState();
+        if (this._paused)
+            return;
         this._pending++;
         this._sampler.chooseColorFor(rect, this._config, this._glasses())
             .then(color => {
-            if (!color)
+            this._syncPauseState();
+            if (!color || this._paused)
                 return;
             const batch = GLib.get_monotonic_time();
             for (const root of this._roots())
@@ -169,20 +206,35 @@ export class AdaptiveTextColor {
             this._styled.set(actor, entry);
         }
         // A style that went back to the actor's own was reset by someone else; the color is put on again.
-        const reset = entry.color !== '' && (actor.get_style() ?? '') === entry.style && !adaptiveColorTweener.isAnimating(actor);
-        if (entry.color === color && !skip && !reset)
-            return;
-        entry.color = color;
+        const currentStyle = actor.get_style() ?? '';
+        const reset = entry.color !== '' && currentStyle === entry.style && !adaptiveColorTweener.isAnimating(actor);
         const own = entry.style.trim();
         const prefix = own ? `${own.replace(/;$/, '')}; ` : '';
         // Expose readable contrast classes for CSS overrides (top bar/icons/labels).
         const dark = color.toLowerCase() === (this._config.darkTextColor || '#1a1a1a').toLowerCase();
-        actor.remove_style_class_name('liquid-glass-text-dark');
-        actor.remove_style_class_name('liquid-glass-text-light');
-        actor.add_style_class_name(dark ? 'liquid-glass-text-dark' : 'liquid-glass-text-light');
+        const targetClass = dark ? 'liquid-glass-text-dark' : 'liquid-glass-text-light';
+        const otherClass = dark ? 'liquid-glass-text-light' : 'liquid-glass-text-dark';
+        const rgb = hexToRgb(color);
+        const desiredInline = `${prefix}color: rgba(${rgb.r}, ${rgb.g}, ${rgb.b}, 1.000) !important; -st-icon-style: symbolic; -st-icon-foreground-color: rgba(${rgb.r}, ${rgb.g}, ${rgb.b}, 1.000) !important;`;
+        const hasTargetClass = actor.has_style_class_name?.(targetClass);
+        const hasOtherClass = actor.has_style_class_name?.(otherClass);
+        // Skip redundant rewrites to avoid repaint/flicker when nothing changed.
+        if (entry.color === color && !reset && hasTargetClass && !hasOtherClass &&
+            (currentStyle === desiredInline || currentStyle === entry.colorStyleCache)) {
+            return;
+        }
+        entry.color = color;
+        if (hasOtherClass)
+            actor.remove_style_class_name(otherClass);
+        if (!hasTargetClass)
+            actor.add_style_class_name(targetClass);
         const apply = (r, g, b, a) => {
+            if (this._paused)
+                return;
             const rgba = `rgba(${r}, ${g}, ${b}, ${a.toFixed(3)})`;
-            actor.set_style(`${prefix}color: ${rgba} !important; -st-icon-style: symbolic; -st-icon-foreground-color: ${rgba} !important;`);
+            const style = `${prefix}color: ${rgba} !important; -st-icon-style: symbolic; -st-icon-foreground-color: ${rgba} !important;`;
+            entry.colorStyleCache = style;
+            actor.set_style(style);
         };
         const target = hexToRgb(color);
         if (skip) {
@@ -205,6 +257,7 @@ export class AdaptiveTextColor {
     /** Stops measuring and gives every actor its own style back. */
     clear() {
         this.stop();
+        this._paused = false;
         for (const [actor, entry] of this._styled) {
             adaptiveColorTweener.cancel(actor);
             actor.disconnect(entry.destroyId);

@@ -858,7 +858,7 @@
     </key>
 
     <key name="top-bar-style" type="s">
-      <default>"off"</default>
+      <default>"pill"</default>
       <summary>Top bar glass</summary>
       <description>"off" keeps the top bar as the theme draws it, "pill" puts one glass pill across it, "islands" puts a pill behind each of its three groups of buttons.</description>
     </key>
@@ -951,6 +951,23 @@
       <default>"auto"</default>
       <summary>Preferred text color</summary>
       <description>"light" or "dark" decides when both are equally readable; "auto" favours neither.</description>
+    </key>
+
+    <key name="overview-blur-enabled" type="b">
+      <default>true</default>
+      <summary>Blur wallpaper behind the overview</summary>
+      <description>Shows a softly blurred copy of the wallpaper behind GNOME Shell overview so the overview background is not plain gray.</description>
+    </key>
+    <key name="overview-blur-sigma" type="i">
+      <range min="0" max="30"/>
+      <default>18</default>
+      <summary>Overview blur radius</summary>
+      <description>Kept small for iGPU stability. The blur is created lazily when Overview opens.</description>
+    </key>
+    <key name="overview-blur-brightness" type="d">
+      <range min="0.0" max="1.0"/>
+      <default>0.60</default>
+      <summary>Overview blur brightness</summary>
     </key>
 
     <key name="enable-desktop-widgets" type="b">
